@@ -4,6 +4,11 @@ Newest at the top. Each entry: `## <what> — <date> (<agent>)`, ≤10 lines, en
 Keep under ~300 lines; move older entries to `docs/archive/HANDOFF-history-<from>-<to>.md` in the same commit.
 Live state belongs in `STATE.md`; plan-execution detail in the superpowers progress log; decisions in `docs/adr/`.
 
+## M1 merged into main; CI green — 28 November 2026 (Claude)
+
+CI had failed on every run since 18 November: GitHub's Windows runner is an administrator and Ferry refuses to copy elevated, so the CLI tests failed. `build.ps1` now runs them as a temporary standard user on GitHub-hosted runners only (random masked password; user, profile and folder access removed in every exit path; 10-minute stop; every listed CLI test must pass), reviewed by the security auditor. The planning test checks linear growth instead of a fixed time. Speed after the security fixes: no slowdown. PR #1 merged (dcaa8b6). Left for the owner: signing secrets in the `release` environment, a required reviewer, `v*` tag protection, `.agents/log.jsonl`; then tag `v0.1.0`. Soak not run.
+Touches: `build.ps1`, `scripts/Invoke-AsStandardUser.ps1`, `tests/Ferry.Engine.Tests/TreeCopierSecurityTests.cs`, `docs/security/threat-model.md`, `docs/perf/results.md`, `STATE.md`.
+
 ## Task 17: soak script and milestone security review — 28 November 2026 (Claude)
 
 `soak.ps1` (speed-capped copy → verify → move → delete loop with random freezes and kill+resume; owned-folder safety; optional `-MoveRoot`) built and reviewed; trial passes; the 4-hour run was not done (user: not now). README gained Ferry CLI usage. `/security-review`: no reportable findings (a source-junction race kept as hardening). Security-auditor milestone audit: 1 medium (release job exposed secrets to build steps), 7 low, 10 info — fixed in rounds A (engine/CLI: listed-file identity, unsafe names, resume preview, size caps, plain stop on journal failure, invisible-character scrub), B (release split with SHA-256 manifest, nuget.org-only, Dependabot cooldown, non-exportable signing key, personal paths removed), C (reopen containment on id-less volumes, journal format v1, tag-trigger risk documented); each round reviewed. Owner actions before v0.1.0 listed in STATE. Full `./build.ps1`: 939 tests, 938 passed, 1 skipped.
