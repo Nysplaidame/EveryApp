@@ -636,9 +636,16 @@ public sealed class FileCopierAllocationTests
 
         await MeasureAsync(64 * 1024); // warm up JIT and the pool
         await MeasureAsync(4 * 1024 * 1024);
-        var manyChunks = await MeasureAsync(64 * 1024);
-        var fewChunks = await MeasureAsync(4 * 1024 * 1024);
-        var perChunk = (manyChunks - fewChunks) / (1024.0 - 16);
+        // The count covers the whole process, so other threads (the test runner, the thread pool) can add to one pair.
+        // A real per-chunk allocation shows in every pair, so the best of three is what is checked.
+        long manyChunks = 0, fewChunks = 0;
+        var perChunk = double.MaxValue;
+        for (var attempt = 0; attempt < 3 && perChunk >= 64; attempt++)
+        {
+            manyChunks = await MeasureAsync(64 * 1024);
+            fewChunks = await MeasureAsync(4 * 1024 * 1024);
+            perChunk = Math.Min(perChunk, (manyChunks - fewChunks) / (1024.0 - 16));
+        }
 
         TestContext.Current.SendDiagnosticMessage($"64 KiB chunks: {manyChunks:N0} B, 4 MiB chunks: {fewChunks:N0} B, about {perChunk:N1} B per chunk");
         Assert.True(perChunk < 64, $"About {perChunk:N1} bytes allocated per chunk ({manyChunks:N0} vs {fewChunks:N0}).");
