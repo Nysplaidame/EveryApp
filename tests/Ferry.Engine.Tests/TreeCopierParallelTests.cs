@@ -423,7 +423,9 @@ public sealed class TreeCopierParallelTests : TreeCopierTestBase
 
         Assert.Equal(0, resumed.Failed);
         Assert.Equal(0, resumed.Skipped);
-        Assert.True(resumed.Copied >= 2, $"copied {resumed.Copied}"); // f3 recovered, f6 at least (f5 may have started before the job died)
+        // f3 is recovered. Once f1, f2 and f4 are released their workers are free, so f5 and even f6 can start and finish
+        // before the crash reaches the job; on a fast machine f3 is then the only file left.
+        Assert.True(resumed.Copied >= 1, $"copied {resumed.Copied}");
         Assert.DoesNotContain(_rig.Fs.Log, l => l.StartsWith("CreateWrite", StringComparison.Ordinal) && !IsPartOf(l, "f5.bin") && !IsPartOf(l, "f6.bin"));
         Assert.Empty(_rig.PartFiles(@"D:\dst"));
         Assert.False(_rig.Mem.Exists(@"D:\dst\src\f3 (2).bin"));

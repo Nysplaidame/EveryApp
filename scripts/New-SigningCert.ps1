@@ -22,11 +22,17 @@
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
     [switch]$Rotate,
-    [string]$PfxPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'signing\everyapp-signing.pfx')
+    [string]$PfxPath
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param() defaults, so the default path is worked out here.
+if (-not $PfxPath) {
+    $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+    $PfxPath = Join-Path (Split-Path -Parent $scriptDir) 'signing\everyapp-signing.pfx'
+}
 
 if ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows) {
     throw 'This script needs Windows (it uses the Windows certificate stores).'
