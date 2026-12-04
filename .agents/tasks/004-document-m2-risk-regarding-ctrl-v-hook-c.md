@@ -2,6 +2,7 @@
 id: 004
 title: Document M2 risk regarding Ctrl+V hook competition
 status: done
+closed: 2026-12-04 — merged into main with M1 (PR #1); its branch can be deleted
 tier: mechanical
 agent: codex
 reviewer: claude

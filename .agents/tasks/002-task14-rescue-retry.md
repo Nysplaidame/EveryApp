@@ -2,6 +2,7 @@
 id: 002
 title: Ferry task 14 — rescue mode (failing drives) and network retry
 status: done        # proposed → approved → running → done | blocked | paused | stopped | superseded
+closed: 2026-12-04 — merged into main with M1 (PR #1); its branch can be deleted
 tier: executor
 agent: codex
 effort: high            # strong-executor work: sector-level I/O, failure semantics

@@ -89,6 +89,21 @@ public sealed class LoggingTests : IDisposable
         Assert.DoesNotContain("spaces", result);
     }
 
+    [Theory]
+    [InlineData("{\"password\": \"hunter2\", \"user\": \"bob\"}", "{\"password\": \"***\", \"user\": \"bob\"}")]
+    [InlineData("{\"api_key\":\"k\\\"1\"}", "{\"api_key\":\"***\"}")]
+    [InlineData("from https://bob:hunter2@example.com/x", "from https://bob:***@example.com/x")]
+    [InlineData("smb://bob:hunter2@nas/share and http://host:8080/x", "smb://bob:***@nas/share and http://host:8080/x")]
+    public void Scrubber_RedactsJsonAndUrlPasswords(string input, string expected) =>
+        Assert.Equal(expected, SecretScrubber.Scrub(input, profilePath: null));
+
+    [Fact]
+    public void Scrubber_DoesNotReachPastTheEndOfTheLine()
+    {
+        const string input = "Authorization: Bearer\nnext line\ntoken=\nkeep";
+        Assert.Equal(input, SecretScrubber.Scrub(input, profilePath: null));
+    }
+
     [Fact]
     public void Scrubber_TimeoutWithholdsEverythingAndLeaksNothing()
     {

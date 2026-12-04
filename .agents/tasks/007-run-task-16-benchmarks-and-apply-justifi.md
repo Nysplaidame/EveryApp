@@ -2,6 +2,7 @@
 id: 007
 title: Run Task 16 benchmarks and apply justified tuning
 status: superseded
+closed: 2026-12-04 — superseded by the parallel-copy work; its two branches hold only blocked notes and can be deleted
 tier: executor
 agent: codex
 reviewer: claude

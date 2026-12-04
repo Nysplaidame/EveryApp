@@ -2,6 +2,7 @@
 id: 005
 title: Prepare environment for Tasks 15-17 execution
 status: done
+closed: 2026-12-04 — superseded: tasks 15-17 are done; its stale prep branch can be deleted
 tier: mechanical
 agent: codex
 reviewer: claude

@@ -199,6 +199,10 @@ public sealed class WindowsFileSystemFixTests : IDisposable
     [Theory]
     [InlineData(@"\\.\PhysicalDrive0")]
     [InlineData(@"\\?\GLOBALROOT\Device\HarddiskVolume1\x")]
+    [InlineData("//?/C:/x")]
+    [InlineData("//./PhysicalDrive0")]
+    [InlineData(@"\\?/C:\x")]
+    [InlineData(@"\\./PhysicalDrive0")]
     [InlineData("")]
     public void DevicePathsAndEmptyNames_AreRejected_AsInvalidName(string path)
     {
