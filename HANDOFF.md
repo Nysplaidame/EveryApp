@@ -4,6 +4,11 @@ Newest at the top. Each entry: `## <what> — <date> (<agent>)`, ≤10 lines, en
 Keep under ~300 lines; move older entries to `docs/archive/HANDOFF-history-<from>-<to>.md` in the same commit.
 Live state belongs in `STATE.md`; plan-execution detail in the superpowers progress log; decisions in `docs/adr/`.
 
+## M1 complete: v0.1.1 released, soak counted — 4 December 2026 (Claude)
+
+PR #12 (docs) merged. The owner made the signing certificate, stored the `EVERYAPP_SIGN_*` secrets in the `release` environment and became its required reviewer. `v0.1.0`'s release run failed at the SBOM step (CycloneDX 6 dropped `-j`); PR #13 fixed it (`-F Json`), fixed `New-SigningCert.ps1` under Windows PowerShell 5.1 (`$PSScriptRoot` empty in `param()` defaults), and fixed two CI timing flakes (allocation test: best of three; kill-and-resume test: f6 may finish before the crash). The tag ruleset blocks moving `v0.1.0`, so `v0.1.1` is the first release: signed zip, SBOM, provenance, all checked after download. Soak: 3 h 51 min of 4 h, 10 cycles, 20/20 checks matched, 1 kill+resume, memory and handles flat; stopped by a PC shutdown, counted by the user. The soak and `build.ps1` need a non-administrator window (UAC must be on).
+Touches: `.github/workflows/release.yml`, `scripts/New-SigningCert.ps1`, `tests/Ferry.Engine.Tests/{FileCopierTests,TreeCopierParallelTests}.cs`, `STATE.md`, `HANDOFF.md`.
+
 ## M1 merged into main; CI green — 28 November 2026 (Claude)
 
 CI had failed on every run since 18 November: GitHub's Windows runner is an administrator and Ferry refuses to copy elevated, so the CLI tests failed. `build.ps1` now runs them as a temporary standard user on GitHub-hosted runners only (random masked password; user, profile and folder access removed in every exit path; 10-minute stop; every listed CLI test must pass), reviewed by the security auditor. The planning test checks linear growth instead of a fixed time. Speed after the security fixes: no slowdown. PR #1 merged (dcaa8b6). Left for the owner: signing secrets in the `release` environment, a required reviewer, `v*` tag protection, `.agents/log.jsonl`; then tag `v0.1.0`. Soak not run.
