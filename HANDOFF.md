@@ -4,6 +4,20 @@ Newest at the top. Each entry: `## <what> — <date> (<agent>)`, ≤10 lines, en
 Keep under ~300 lines; move older entries to `docs/archive/HANDOFF-history-<from>-<to>.md` in the same commit.
 Live state belongs in `STATE.md`; plan-execution detail in the superpowers progress log; decisions in `docs/adr/`.
 
+## Deferred minors swept, cards 002–007 closed — 4 December 2026 (Claude)
+
+Every `minor (deferred)` line in the M1 progress log is now triaged: fixed, already done, accepted with a reason, or carried to M2. The rulings are at the end of the progress log. Fixes:
+- unreadable link tags are treated as links;
+- device paths written with forward slashes are refused;
+- JSON and URL passwords are scrubbed from logs, and the patterns stop at line breaks;
+- resume reports a leftover it can't delete;
+- size rollover and network-folder wording;
+- quick-hash boundary tests;
+- `build.ps1`'s lock-file check now reads the solution, and the root certificate is cleaned up even after a failed import.
+
+Threat-model review log row added; `/security-review` found nothing reportable. Full `./build.ps1`: 961 tests, 0 failed. Cards 002–007 have a `closed:` line. Their local branches still need the owner to delete them.
+Touches: `build.ps1`, `src/EveryApp.Core/{FileSystem/WindowsFileSystem,Hashing/PartialHash,Logging/SecretScrubber,Preflight/PreflightMessages}.cs`, `src/Ferry.Engine/{CopyMessages,ResumeRecovery}.cs`, tests, `docs/security/threat-model.md`, `.agents/tasks/00[2-7]-*.md`, `STATE.md`, `HANDOFF.md`.
+
 ## M1 complete: v0.1.1 released, soak counted — 4 December 2026 (Claude)
 
 PR #12 (docs) merged. The owner made the signing certificate, stored the `EVERYAPP_SIGN_*` secrets in the `release` environment and became its required reviewer. `v0.1.0`'s release run failed at the SBOM step (CycloneDX 6 dropped `-j`); PR #13 fixed it (`-F Json`), fixed `New-SigningCert.ps1` under Windows PowerShell 5.1 (`$PSScriptRoot` empty in `param()` defaults), and fixed two CI timing flakes (allocation test: best of three; kill-and-resume test: f6 may finish before the crash). The tag ruleset blocks moving `v0.1.0`, so `v0.1.1` is the first release: signed zip, SBOM, provenance, all checked after download. Soak: 3 h 51 min of 4 h, 10 cycles, 20/20 checks matched, 1 kill+resume, memory and handles flat; stopped by a PC shutdown, counted by the user. The soak and `build.ps1` need a non-administrator window (UAC must be on).

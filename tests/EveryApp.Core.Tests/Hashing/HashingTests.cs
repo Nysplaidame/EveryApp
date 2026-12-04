@@ -175,6 +175,24 @@ public sealed class HashingTests
             await Compute(fs, Dir + @"\b", 100));
     }
 
+    [Theory]
+    [InlineData(199, 99, false)] // 2h - 1: hashed whole, the middle counts
+    [InlineData(200, 100, false)] // 2h: hashed whole, the middle counts
+    [InlineData(201, 100, true)] // 2h + 1: byte 100 is the only one outside head and tail
+    [InlineData(201, 99, false)] // last byte of the head
+    [InlineData(201, 101, false)] // first byte of the tail
+    public async Task PartialHash_AtTheWholeFileBoundary(int length, int flipped, bool expectEqual)
+    {
+        var a = Random(length);
+        var b = (byte[])a.Clone();
+        b[flipped] ^= 0xFF;
+        var fs = WithFiles(("a", a), ("b", b));
+
+        var ha = await Compute(fs, Dir + @"\a", 100);
+        var hb = await Compute(fs, Dir + @"\b", 100);
+        Assert.Equal(expectEqual, ha == hb);
+    }
+
     [Fact]
     public async Task PartialHash_EmptyFile_Works()
     {

@@ -2,6 +2,7 @@
 id: 003
 title: Merge card 002 branch into feature branch
 status: done
+closed: 2026-12-04 — not needed: card 002's work reached main with M1 (PR #1); its stale branch can be deleted
 tier: mechanical
 agent: codex
 reviewer: claude

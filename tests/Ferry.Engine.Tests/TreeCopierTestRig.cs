@@ -299,6 +299,9 @@ internal sealed class RecordingFileSystem(IFileSystem inner) : IFileSystem
     /// <summary>Returns an exception to throw instead of deleting, or null.</summary>
     public Func<string, Exception?>? OnDelete { get; set; }
 
+    /// <summary>Returns an exception to throw instead of a contained delete (resume clean-up), or null.</summary>
+    public Func<string, Exception?>? OnDeleteContained { get; set; }
+
     /// <summary>Runs before SetMetadata (may throw).</summary>
     public Action<string>? BeforeSetMetadata { get; set; }
 
@@ -479,6 +482,11 @@ internal sealed class RecordingFileSystem(IFileSystem inner) : IFileSystem
     public bool DeleteFileContained(string path, string mustBeUnder)
     {
         Add($"DeleteContained {Plain(path)}");
+        if (OnDeleteContained?.Invoke(path) is { } ex)
+        {
+            throw ex;
+        }
+
         return inner.DeleteFileContained(path, mustBeUnder);
     }
 

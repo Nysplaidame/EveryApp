@@ -30,7 +30,9 @@ public static partial class SecretScrubber
             testHook?.Invoke();
             text = PrivateKeyBlock().Replace(text, Redacted);
             text = AuthorizationHeader().Replace(text, "${prefix}" + Redacted);
+            text = JsonSecret().Replace(text, "${prefix}\"" + Redacted + "\"");
             text = KeyValueSecret().Replace(text, "${prefix}" + Redacted);
+            text = UrlPassword().Replace(text, "${prefix}" + Redacted);
             return text;
         }
         catch (RegexMatchTimeoutException)
@@ -96,14 +98,28 @@ public static partial class SecretScrubber
     private static partial Regex PrivateKeyBlock();
 
     [GeneratedRegex(
-        @"(?<prefix>Authorization\s*:\s*(?:Bearer|Basic)\s+)[^\s""',;]+",
+        @"(?<prefix>Authorization[ \t]*:[ \t]*(?:Bearer|Basic)[ \t]+)[^\s""',;]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         TimeoutMilliseconds)]
     private static partial Regex AuthorizationHeader();
 
     [GeneratedRegex(
-        @"(?<prefix>(?:token|password|pwd|secret|api_?key)\s*=\s*)(?:""[^""]*""|'[^']*'|(?:(?:Bearer|Basic|Digest|Negotiate|Token)\s+)?[^\s&;,""']+)",
+        @"(?<prefix>(?:token|password|pwd|secret|api_?key)[ \t]*=[ \t]*)(?:""[^""]*""|'[^']*'|(?:(?:Bearer|Basic|Digest|Negotiate|Token)[ \t]+)?[^\s&;,""']+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         TimeoutMilliseconds)]
     private static partial Regex KeyValueSecret();
+
+    // "password": "x" in JSON.
+    [GeneratedRegex(
+        @"(?<prefix>""(?:token|password|pwd|secret|api_?key)""[ \t]*:[ \t]*)""(?:[^""\\\r\n]|\\.)*""",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeoutMilliseconds)]
+    private static partial Regex JsonSecret();
+
+    // The password in scheme://user:password@host.
+    [GeneratedRegex(
+        @"(?<prefix>\b[a-z][a-z0-9+.\-]*://[^/\s:@]+:)[^/\s@]+(?=@)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeoutMilliseconds)]
+    private static partial Regex UrlPassword();
 }
