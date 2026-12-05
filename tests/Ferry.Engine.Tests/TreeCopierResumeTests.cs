@@ -211,6 +211,37 @@ public class TreeCopierResumeTests : TreeCopierTestBase
     }
 
     [Fact]
+    public async Task Resume_LeftoverPartInUse_IsReportedNotDroppedSilently()
+    {
+        _rig.Workers = 1;
+        Add(@"C:\src\a.bin", 100);
+        Add(@"C:\src\b.bin", 200);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _rig.Fs.AfterCreateWrite = path =>
+        {
+            if (IsPartOf(path, "b.bin"))
+            {
+                cts.Cancel();
+            }
+        };
+        _rig.Fs.OnDelete = path => IsPartOf(path, "b.bin") ? new SimulatedCrashException() : null;
+        var id = Guid.NewGuid();
+        await Assert.ThrowsAnyAsync<Exception>(() => _rig.RunAsync([@"C:\src"], @"D:\dst", jobId: id, ct: cts.Token));
+        var leftover = Assert.Single(_rig.PartFiles(@"D:\dst"), p => IsPartOf(p, "b.bin"));
+        _rig.Fs.AfterCreateWrite = null;
+        _rig.Fs.OnDelete = null;
+        _rig.Fs.OnDeleteContained = path => IsPartOf(path, "b.bin")
+            ? new FileSystemException(path, IoErrorKind.SharingViolation, null)
+            : null;
+
+        var resumed = await _rig.ResumeAsync(id);
+
+        Assert.True(_rig.Mem.Exists(leftover));
+        Assert.Contains(resumed.Problems, p => p.Message == CopyMessages.LeftoverNotRemoved);
+        Assert.Equal(_rig.Mem.ReadAllBytes(@"C:\src\b.bin"), _rig.Mem.ReadAllBytes(@"D:\dst\src\b.bin"));
+    }
+
+    [Fact]
     public async Task Resume_CrashAfterRenameBeforeMetadata_ReappliesMetadataWithoutRecopying()
     {
         Add(@"C:\src\a.bin", 100);

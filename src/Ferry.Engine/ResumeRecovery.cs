@@ -101,9 +101,14 @@ internal sealed partial class ResumeRecovery
                 LeftAlone(partPath);
             }
         }
+        catch (FileSystemException ex) when (ex.Kind == IoErrorKind.NotFound)
+        {
+            // Already gone: nothing to do.
+        }
         catch (FileSystemException)
         {
-            // Already gone, or in use: either way nothing to do.
+            // In use or not allowed: the leftover part stays, so say so instead of dropping it silently.
+            _skipped(new Problem(TreePaths.Display(partPath), IoErrorKind.None, CopyMessages.LeftoverNotRemoved));
         }
     }
 

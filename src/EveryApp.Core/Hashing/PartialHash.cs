@@ -31,7 +31,8 @@ public static class PartialHash
         BinaryPrimitives.WriteInt64LittleEndian(lengthBytes, length);
         hasher.Append(lengthBytes);
 
-        var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(headLen + tailLen, 1));
+        // Head and tail are read one after the other into the same buffer.
+        var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(Math.Max(headLen, tailLen), 1));
         try
         {
             var got = await ReadFullyAsync(handle, buffer.AsMemory(0, headLen), 0, ct).ConfigureAwait(false);

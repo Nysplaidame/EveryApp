@@ -334,6 +334,14 @@ public sealed partial class WindowsFileSystem(AlignedBufferPool? pool = null) : 
             throw new FileSystemException(path.Replace("\0", string.Empty, StringComparison.Ordinal), IoErrorKind.InvalidName, null);
         }
 
+        // Device prefixes written with forward slashes (//?/, \\?/, //./ ...) are refused rather than guessed at.
+        var slashed = path.Replace('/', '\\');
+        if ((slashed.StartsWith(@"\\?\", StringComparison.Ordinal) && !path.StartsWith(@"\\?\", StringComparison.Ordinal)) ||
+            (slashed.StartsWith(@"\\.\", StringComparison.Ordinal) && !path.StartsWith(@"\\.\", StringComparison.Ordinal)))
+        {
+            throw new FileSystemException(path, IoErrorKind.InvalidName, null);
+        }
+
         if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
         {
             var rest = path.AsSpan(4);
@@ -661,10 +669,12 @@ public sealed partial class WindowsFileSystem(AlignedBufferPool? pool = null) : 
     private static unsafe uint QueryReparseTag(SafeFileHandle handle)
     {
         // FILE_ATTRIBUTE_TAG_INFO: FileAttributes at 0, ReparseTag at 4.
+        // If the tag can't be read, report a name surrogate (a link) so callers never follow it as a real folder.
+        const uint UnknownLinkTag = 0x20000000;
         byte* buffer = stackalloc byte[8];
         return NativeFileApi.GetInfoEx(handle, FILE_INFO_BY_HANDLE_CLASS.FileAttributeTagInfo, buffer, 8, out _)
             ? *(uint*)(buffer + 4)
-            : 0;
+            : UnknownLinkTag;
     }
 
     private static IEnumerable<FileEntry> Iterate(string dirLongForm, string originalDirectory)

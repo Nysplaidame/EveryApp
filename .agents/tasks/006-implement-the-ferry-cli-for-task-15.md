@@ -2,6 +2,7 @@
 id: 006
 title: Implement the Ferry CLI for Task 15
 status: done
+closed: 2026-12-04 — merged into main with M1 (PR #1); its branch can be deleted
 tier: executor
 agent: codex
 reviewer: claude

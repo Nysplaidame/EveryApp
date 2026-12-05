@@ -184,6 +184,23 @@ public sealed class PreflightTests
         Assert.Contains("D:", issue.Message);
     }
 
+    [Theory]
+    [InlineData(1023L, "1023 bytes")]
+    [InlineData(1024L, "1 KB")]
+    [InlineData(1024L * 1024 - 1, "1 MB")]
+    [InlineData(1024L * 1024 * 1024 - 1, "1 GB")]
+    [InlineData(1536L, "1.5 KB")]
+    public void FormatSize_RollsOverToTheNextUnit(long bytes, string expected) =>
+        Assert.Equal(expected, PreflightMessages.FormatSize(bytes));
+
+    [Fact]
+    public void SpaceMessages_NameANetworkFolderAsOne()
+    {
+        Assert.StartsWith(@"The network folder \\nas\share needs", PreflightMessages.NotEnoughSpace(@"\\nas\share", 2048, 1024));
+        Assert.Contains(@"on the network folder \\nas\share,", PreflightMessages.FreeSpaceUnknown(@"\\nas\share"));
+        Assert.StartsWith("Drive D: needs", PreflightMessages.NotEnoughSpace("D:", 2048, 1024));
+    }
+
     [Fact]
     public void FreeSpaceLookup_FatalExceptionsStillPropagate()
     {

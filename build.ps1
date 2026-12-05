@@ -82,8 +82,9 @@ function Invoke-Signing {
             }
             $cerFile = Join-Path $tempRoot ('everyapp-' + [guid]::NewGuid().ToString('N') + '.cer')
             [void](Export-Certificate -Cert $imported -FilePath $cerFile)
-            [void](Import-Certificate -FilePath $cerFile -CertStoreLocation Cert:\LocalMachine\Root)
+            # Set before the import so a failure part-way through still removes it in finally.
             $rootThumbprint = $thumbprint
+            [void](Import-Certificate -FilePath $cerFile -CertStoreLocation Cert:\LocalMachine\Root)
         }
         elseif ($env:EVERYAPP_SIGN_THUMBPRINT) {
             $thumbprint = $env:EVERYAPP_SIGN_THUMBPRINT -replace '\s', ''
@@ -143,24 +144,20 @@ function Invoke-Signing {
 Push-Location $root
 try {
     if (-not $SignOnly) {
-        if ($env:CI) {
-            $missing = Get-ChildItem -Path $root -Recurse -Filter '*.csproj' -ErrorAction SilentlyContinue |
-                Where-Object { $_.FullName -notmatch '[\/](obj|bin|artifacts)[\/]' } |
-                Where-Object { -not (Test-Path (Join-Path $_.DirectoryName 'packages.lock.json')) }
-            if ($missing) {
-                throw ('Missing packages.lock.json in CI for: ' + (($missing | ForEach-Object { $_.Name }) -join ', ') + '. Generate them locally with ./build.ps1 and commit them.')
-            }
-        }
+        # The solution lists every project, so no folder walk is needed.
+        $projects = @(([xml](Get-Content -LiteralPath $solution -Raw)).SelectNodes('//Project') |
+                ForEach-Object { Join-Path $root $_.Path })
+        if ($projects.Count -eq 0) { throw "No projects found in $solution." }
+        $missing = @($projects | Where-Object { -not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $_) 'packages.lock.json')) })
 
-        $hasLockFiles = [bool](Get-ChildItem -Path $root -Recurse -Filter 'packages.lock.json' -ErrorAction SilentlyContinue |
-                Where-Object { $_.FullName -notmatch '[\/](obj|bin|artifacts)[\/]' } |
-                Select-Object -First 1)
-
-        if ($hasLockFiles) {
+        if ($missing.Count -eq 0) {
             Invoke-Step 'restore (locked)' { dotnet restore $solution --locked-mode }
         }
+        elseif ($env:CI) {
+            throw ('Missing packages.lock.json in CI for: ' + (($missing | ForEach-Object { Split-Path -Leaf $_ }) -join ', ') + '. Generate them locally with ./build.ps1 and commit them.')
+        }
         else {
-            Write-Host 'No lock files found: generating them (commit the result).' -ForegroundColor Yellow
+            Write-Host 'Some lock files are missing: generating them (commit the result).' -ForegroundColor Yellow
             Invoke-Step 'restore (generate lock files)' { dotnet restore $solution }
         }
 
