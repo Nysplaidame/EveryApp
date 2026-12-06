@@ -1,5 +1,7 @@
 .superpowers/
 local/
+# The agent dispatcher's run log holds personal paths: kept on this PC only.
+.agents/log.jsonl
 bin/
 obj/
 *.local.json

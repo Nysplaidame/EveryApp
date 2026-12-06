@@ -8,7 +8,7 @@ Measured 2026-11-22 with `bench.ps1` (Ferry CLI against FastCopy, both run as pr
 - From: WD_BLACK SN850X 2 TB (NVMe). To: Samsung SSD 980 1 TB (NVMe, no DRAM cache).
 - Windows Defender real-time protection on (default).
 - Standby cache **not** cleared between runs (needs an administrator; `bench.ps1` does it when run elevated). Large files bypass the cache on both tools (unbuffered I/O); the small files' source data was cached for both tools alike.
-- The HDD sets from the spec were **not run**: the HDD was not available (no drive letter). They stay open.
+- The HDD sets were first not run (no HDD available). Ferry was timed alone on them on 2026-12-06 (see "HDD sets, Ferry alone"); the FastCopy ratio is still open.
 - Another heavy program (browser tests) ran during part of the measurements; runs vary by up to 2x, so read the ratios as rough.
 
 ## Result against the release gate (Ferry ≤ 1.10 × FastCopy)
@@ -21,7 +21,7 @@ Measured 2026-11-22 with `bench.ps1` (Ferry CLI against FastCopy, both run as pr
 | NVMe → NVMe, mixed | 64,602 | 4 GiB | on | 57.1 s | 434 s | 7.61 | **fail** |
 | NVMe → NVMe, small (10,000 × 1–64 KiB), not gated | 10,000 | 318 MiB | off | 6.5 s | 15.2 s | 2.36 | – |
 | NVMe → NVMe, small, not gated | 10,000 | 318 MiB | on | 6.5 s | 22.9 s | 3.53 | – |
-| HDD → NVMe, large and small | – | – | – | – | – | – | not run |
+| HDD → NVMe, large and small | – | – | – | – | – | – | Ferry alone measured 2026-12-06 (see "HDD sets"); FastCopy ratio not run |
 
 **The gate is not met.** Large files without verify are twice as fast as FastCopy; everything with many small files, and large files with verify, are slower.
 
@@ -152,13 +152,26 @@ Either way the gate (≤ 1.10) is met for mixed with verify on.
 
 The milestone security fixes added a check on every copied file that the file opened is the one that was listed. Ferry alone, mixed set, Storage Space → NVMe: verify off 65.5 s (first run of the session, then **31.0 s** on a repeat), verify on **33.8 s**. Before the fixes these were 42–46 s and 40–45 s, so the new checks cost no measurable time; the first-run outlier matches the "first copy after other activity is slower" effect seen before.
 
+### HDD sets, Ferry alone (2026-12-06)
+
+Source: a two-disk mirror Storage Space on WDC WD30EZRX hard drives. Destination: WD_BLACK SN850X 4000GB (NVMe). FastCopy was not installed, so there is no ratio yet. The run was not elevated, so the standby cache could not be cleared. Instead, every source file was opened once without buffering before each run, which drops it from the cache. A check confirmed this works: a plain read of the small set took 0.21 s warm and 102.2 s after the purge.
+
+| Set | Files | MiB | Verify off | Verify on | Rounds |
+|---|---|---|---|---|---|
+| HDD → NVMe, large | 20 | 20,480 | 136.9 s (150 MiB/s) | 114.9 s (178 MiB/s) | 1 |
+| HDD → NVMe, small | 10,000 | 318 | 94.4 s (94.3–95.3) | 94.8 s (94.7–94.8) | 3 |
+
+- **Small:** Ferry copied the cold set in 94 s, faster than a plain one-at-a-time read of the same cold files (102 s). The hard drives' seek time sets the pace (about 9.4 ms per file), and the check adds nothing measurable because it reads back from the NVMe.
+- **Large:** about 150–180 MiB/s, which is the mirror's sequential read speed. Verify on came out faster than verify off in this single round, so the spread is the drives' own variation, not a cost of the check.
+- **Still to do:** the same sets with FastCopy for the ratio, once it is installed again.
+
 ### Still open
 
 - Large files: done on this setup (above). The single-NVMe source of 2026-11-22 is gone (now part of an array), so this Storage Space → NVMe setup is the baseline from here on.
 - Mixed with verify on: met (0.64 in the new order; about 0.81 or 1.0 like for like, above).
 - A FastCopy run slows the next copy on this PC (any tool); cause unknown. A truly neutral bench would put the same untimed run (or a cache clear) before every timed run.
 - Storage Space users still pay about 0.56 s per run for the WMI lookup.
-- HDD sets: not run (no HDD available).
+- HDD sets: Ferry timed alone (above); the FastCopy ratio is still to run.
 
 ## How to run
 

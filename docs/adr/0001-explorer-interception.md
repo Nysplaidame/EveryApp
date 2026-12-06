@@ -1,6 +1,6 @@
 # ADR 0001: How Ferry catches copies in File Explorer
 
-- **Status:** Proposed — awaiting manual test results
+- **Status:** Accepted by the user 2026-12-06 (left-drag takeover as an option); manual tests R1–R21 still to run
 - **Date:** 2026-11-06
 - **Spike:** `spikes/explorer-interception/` (throwaway, not in the solution or CI)
 - **Manual checklist:** `spikes/explorer-interception/MANUAL-TEST.md`
@@ -146,16 +146,27 @@ non-blocking hand-off with a hard timeout; a soak test on every Windows feature 
 priority, for a feature, and breaks on Windows updates outside our control. Revisit only if Microsoft ships a
 supported copy-handler API.
 
-## Decision (proposed)
+## Decision
+
+**User decision (2026-12-06):** Ctrl+V automatic, drag through the right-drag menu, and left-drag takeover **as an
+option**.
 
 - **Paste: adopt (A).** The tray helper owns a low-level keyboard hook on its own thread. Ctrl+V (and
   Shift+Insert) start Ferry with its window; Ctrl+Shift+V (configurable) is quick paste. Nothing runs inside
   Explorer. Pending R1–R15.
-- **Drag: adopt (C) and leave left-drag to Windows.** Ferry adds "Copy here with Ferry" / "Move here with Ferry"
-  to the right-drag menu through a thin native `DragDropHandler` that only hands the job to the helper. Left-drag
-  stays the stock Windows copy. Pending R16–R21.
-- This changes spec §12 ("always show the copy window for Ctrl+V **and drag-drop**"): left-drag is not taken over.
-  **Needs the user's decision before M2** (Task 4 Step 4: "Ctrl+V auto, drag via right-drag menu").
+- **Drag: adopt (C) by default.** Ferry adds "Copy here with Ferry" / "Move here with Ferry" to the right-drag
+  menu through a thin native `DragDropHandler` that only hands the job to the helper. Left-drag stays the stock
+  Windows copy unless the option below is on. Pending R16–R21.
+- **Left-drag takeover: (B) as an opt-in setting, off by default.** Settings shows it under Explorer integration
+  as "Also use Ferry when I drag with the left mouse button", with a plain note that it runs inside File Explorer
+  and is switched off automatically if Explorer has trouble. It must carry every mitigation in "Mitigations it
+  would need" above (Explorer-only loading, CET/CFG-safe detours, call-through on any error, tested-build allow-list
+  with auto-disable, registry kill switch, auto-disable after an Explorer crash with our module on the stack,
+  authenticated pipe, non-blocking hand-off). It is built **last in M2**, after paste and right-drag ship, has its
+  own `/security-review` and threat-model rows, and its own stability test (below). If that test can't be passed,
+  the option is dropped and the user is told; paste and right-drag do not wait for it.
+- Spec §12 is updated to match: the copy window always shows for Ctrl+V and right-drag, and for left-drag when the
+  option is on.
 
 ## Production requirements
 
@@ -230,11 +241,16 @@ supported copy-handler API.
 - **Both:** helper idle ≈0 % CPU within the spec budget; automated parts run in CI where possible (the harness
   pattern for the handler), the rest as a scripted manual checklist like `MANUAL-TEST.md`.
 
+- **Left-drag option (B):** 1,000 left-drags with the option on (Ferry items, Esc, stock fallbacks, cross-drive
+  and same-drive), Explorer restarted mid-run, an untested Windows build simulated (option must switch itself off),
+  and a forced detour failure (Explorer must fall through to its own copy). Zero Explorer crashes or hangs; Open/Save
+  dialogs of other apps unaffected. Repeat on every Windows feature update before a release keeps the option on.
+
 ## Rejected options
 
 | Option | Why rejected |
 |---|---|
-| (B) Hooking `IFileOperation`/`SHFileOperation`/drop target inside Explorer | Unsupported, breaks on Windows updates, loads into every app's file dialogs, flagged by security tools; risks Explorer itself (see above). |
+| (B) as the default for left-drag | Unsupported, breaks on Windows updates, loads into every app's file dialogs, flagged by security tools; risks Explorer itself (see above). Kept only as the opt-in setting in the Decision. |
 | `DropHandler` registered for folders/drives | Documented for file types only; replacing folder drop behaviour is unsupported and in-process. |
 | `ICopyHook` | Folders only, can only allow/cancel, cannot redirect. |
 | Clipboard listener (`AddClipboardFormatListener`) | Sees copy/cut, never the paste or its target. |
@@ -246,4 +262,5 @@ supported copy-handler API.
 - No Ferry code runs in Explorer for paste; Explorer's stability is unaffected by the paste path.
 - Right-drag adds a small, documented, in-process handler: low risk, but it must meet the requirements above and
   goes through `/security-review` and the threat model (new trust boundary: Explorer → helper pipe).
-- Left-drag copies stay with Windows. Users who want Ferry for drag use right-drag (or Ctrl+C/Ctrl+V).
+- Left-drag copies stay with Windows by default. Users who want Ferry for drag use right-drag (or Ctrl+C/Ctrl+V),
+  or turn on the left-drag option, accepting that Ferry code then runs inside Explorer.
