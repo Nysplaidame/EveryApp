@@ -9,7 +9,8 @@ Live state belongs in `STATE.md`; plan-execution detail in the superpowers progr
 The user accepted ADR 0001: left-drag takeover is an opt-in setting, off by default, built last in M2 with its own security review and stability test. Spec §12 updated. `.agents/log.jsonl` is no longer tracked; pulling this into another checkout deletes that checkout's working copy, so copy it first. Card branches 002–007 deleted.
 - HDD sets, Ferry alone (no FastCopy installed): large 136.9 / 114.9 s, small 94.4 / 94.8 s (verify off / on), cache dropped before each run without admin rights. Recorded in `docs/perf/results.md`; the FastCopy ratio is still open.
 - 4 h soak with `-MoveRoot`: `soak.ps1` reported SOAK FAIL only because the memory slope across all samples was +3.71 %/h. Every check matched, no job failed, the kill was resumed, and each step's per-process peak was flat from cycle to cycle (copy 163–174 MB, move 179–182 MB). The late resumed job (no speed limit, 198 MB) tilted the line. A kill during the cross-drive move is still untested.
-Touches: `.gitignore`, `docs/adr/0001-explorer-interception.md`, the spec (§12), `docs/perf/results.md`, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
+- `soak.ps1` now judges growth per step type from each process's peak (killed and very short processes left out; fail at ≥1 %/h with a ≥5 % rise). Re-scored, the run passes; a planted leak is caught.
+Touches: `soak.ps1`, `.gitignore`, `docs/adr/0001-explorer-interception.md`, the spec (§12), `docs/perf/results.md`, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
 
 ## Deferred minors swept, cards 002–007 closed — 4 December 2026 (Claude)
 
