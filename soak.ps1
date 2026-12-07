@@ -5,8 +5,9 @@
   Loops copy -> verify -> move -> verify -> delete the output over one source folder. During copies and moves it sometimes freezes
   ferry.exe for 5 to 60 seconds (a stall) and sometimes kills it (a crash) and finishes the saved job with `ferry resume`.
   Every 30 seconds it records the working set and handle count of the running ferry.exe to artifacts/soak/samples.csv.
-  At the end it fits a straight line through the samples of the last 3 hours (the last 75 % of a shorter run) and prints one line,
-  SOAK PASS or SOAK FAIL. The summary also goes to artifacts/soak/summary.md. Exit code 0 on pass, 1 on fail.
+  At the end it takes each ferry.exe process's peak working set and handle count, and for each step type (copy, move, verify, resume)
+  fits a straight line through those peaks over the last 3 hours (the last 75 % of a shorter run). Growth in any step fails the run.
+  It prints one line, SOAK PASS or SOAK FAIL. The summary also goes to artifacts/soak/summary.md. Exit code 0 on pass, 1 on fail.
 
   Safety: the source is only read. The script only ever deletes inside DestRoot, and only when DestRoot is new, empty, or marked by this
   script (a marker file). It never empties a drive root, never follows links, refuses to run as administrator, and refuses a DestRoot
@@ -169,6 +170,7 @@ public static class SoakNative
 # ---- state -----------------------------------------------------------------------------------------------------------------------------
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $samples = [Collections.Generic.List[object]]::new()
+$killedProcs = [Collections.Generic.HashSet[string]]::new() # cycle|step|pid of each killed ferry.exe: its peak was cut short
 $csv = Join-Path $outDir 'samples.csv'
 Set-Content -LiteralPath $csv -Value 'utc,elapsed_s,cycle,step,pid,working_set_bytes,handles' -Encoding ascii
 $script:nextSample = 0.0
@@ -193,7 +195,7 @@ function Write-Sample($Process) {
     try {
         $Process.Refresh()
         if ($Process.HasExited) { return }
-        $row = [pscustomobject]@{ Elapsed = $clock.Elapsed.TotalSeconds; Ws = [long]$Process.WorkingSet64; Handles = [int]$Process.HandleCount }
+        $row = [pscustomobject]@{ Elapsed = $clock.Elapsed.TotalSeconds; Cycle = $script:cycle; Step = [string]$script:step; Pid = $Process.Id; Ws = [long]$Process.WorkingSet64; Handles = [int]$Process.HandleCount }
         $samples.Add($row)
         Add-Content -LiteralPath $csv -Encoding ascii -Value ('{0:o},{1:F1},{2},{3},{4},{5},{6}' -f [DateTime]::UtcNow, $row.Elapsed, $script:cycle, $script:step, $Process.Id, $row.Ws, $row.Handles)
     }
@@ -259,7 +261,7 @@ function Invoke-Ferry([string[]]$FerryArgs, [bool]$Chaos) {
                     Write-Host ("  [{0}] froze ferry for {1:F0} s" -f $script:step, ($resumeAt - $local.Elapsed.TotalSeconds)) -ForegroundColor DarkYellow
                 }
                 else {
-                    try { Stop-Process -Id $p.Id -Force -ErrorAction Stop; $killed = $true; $stats.Kills++ } catch { }
+                    try { Stop-Process -Id $p.Id -Force -ErrorAction Stop; $killed = $true; $stats.Kills++; [void]$killedProcs.Add("$($script:cycle)|$($script:step)|$($p.Id)") } catch { }
                     Write-Host "  [$($script:step)] killed ferry" -ForegroundColor DarkYellow
                 }
                 $action = 'none'
@@ -404,7 +406,9 @@ if (-not $evidenceKept) {
 }
 $totalSeconds = $clock.Elapsed.TotalSeconds
 
-# ---- slopes ----------------------------------------------------------------------------------------------------------------------------
+# ---- growth ----------------------------------------------------------------------------------------------------------------------------
+# Each step runs in its own short-lived ferry.exe, and different steps use different amounts of memory, so one line through every sample
+# measures the mix of steps, not growth. Instead: take each process's peak, group the peaks by step, and fit a line per step.
 # Least-squares slope of the value against time, as a percentage of the mean value per hour.
 function Get-SlopePercent([object[]]$Rows, [string]$Field) {
     $n = $Rows.Count
@@ -418,25 +422,63 @@ function Get-SlopePercent([object[]]$Rows, [string]$Field) {
     return 100.0 * ($sxy / $sxx) / $my
 }
 
+# One row per step type: how many processes, the span they cover, and the slope of their peaks (null when too few to judge).
+# Only processes with 3 or more samples that were not killed count (a shorter one's single sample is a random point mid-run, not its peak).
+# A step is judged when it has 4 or more such processes spread over 60 minutes or more.
+function Get-StepGrowth([object[]]$Rows, [Collections.Generic.HashSet[string]]$Killed) {
+    $peaks = @($Rows | Group-Object Cycle, Step, Pid | Where-Object { $_.Count -ge 3 -and -not $Killed.Contains("$($_.Group[0].Cycle)|$($_.Group[0].Step)|$($_.Group[0].Pid)") } | ForEach-Object {
+        $g = @($_.Group)
+        [pscustomobject]@{
+            Step    = $g[0].Step
+            Elapsed = ($g | Measure-Object Elapsed -Minimum).Minimum
+            Ws      = ($g | Measure-Object Ws -Maximum).Maximum
+            Handles = ($g | Measure-Object Handles -Maximum).Maximum
+        }
+    })
+    foreach ($s in ($peaks | Group-Object Step | Sort-Object Name)) {
+        $p = @($s.Group | Sort-Object Elapsed)
+        $span = if ($p.Count -ge 2) { ($p[-1].Elapsed - $p[0].Elapsed) / 60 } else { 0 }
+        $judged = ($p.Count -ge 4 -and $span -ge 60)
+        [pscustomobject]@{
+            Step      = $s.Name
+            Processes = $p.Count
+            SpanMin   = $span
+            PeakWsMB  = (($p | Measure-Object Ws -Maximum).Maximum / 1MB)
+            WsSlope   = $(if ($judged) { Get-SlopePercent $p 'Ws' } else { $null })
+            HSlope    = $(if ($judged) { Get-SlopePercent $p 'Handles' } else { $null })
+        }
+    }
+}
+function Format-Slope($Value) { if ($null -eq $Value) { 'n/a' } else { '{0:+0.00;-0.00;0.00} %/h' -f $Value } }
+# The largest slope across the judged steps (null when no step could be judged).
+function Get-WorstSlope([object[]]$Steps, [string]$Field) {
+    $v = @($Steps | Where-Object { $null -ne $_.$Field } | ForEach-Object { $_.$Field })
+    if ($v.Count -eq 0) { return $null }
+    return ($v | Measure-Object -Maximum).Maximum
+}
+
 $windowStart = [math]::Max($totalSeconds - 3 * 3600, 0.25 * $totalSeconds)
 $window = @($samples | Where-Object { $_.Elapsed -ge $windowStart })
 $spanMinutes = if ($window.Count -ge 2) { ($window[-1].Elapsed - $window[0].Elapsed) / 60 } else { 0 }
-$meaningful = ($window.Count -ge 10 -and $spanMinutes -ge 10)
-$wsSlope = $null; $handleSlope = $null
-if ($meaningful) {
-    $wsSlope = Get-SlopePercent $window 'Ws'
-    $handleSlope = Get-SlopePercent $window 'Handles'
-}
-function Format-Slope($Value) { if ($null -eq $Value) { 'n/a' } else { '{0:+0.00;-0.00;0.00} %/h' -f $Value } }
+$stepGrowth = @(Get-StepGrowth $window $killedProcs)
+$meaningful = @($stepGrowth | Where-Object { $null -ne $_.WsSlope }).Count -gt 0
+$wsSlope = Get-WorstSlope $stepGrowth 'WsSlope'
+$handleSlope = Get-WorstSlope $stepGrowth 'HSlope'
 
 $growth = @()
-if ($null -ne $wsSlope -and $wsSlope -ge 1) { $growth += 'working set grows' }
-if ($null -ne $handleSlope -and $handleSlope -ge 1) { $growth += 'handle count grows' }
+foreach ($g in $stepGrowth) {
+    # Growth = 1 %/h or more AND a fitted rise of 5 % or more over the span: peaks of separate processes jitter by a few percent
+    # (thread-pool handles, timing of the sample), and a short span would turn that jitter into a steep slope.
+    $spanHours = $g.SpanMin / 60
+    if ($null -ne $g.WsSlope -and $g.WsSlope -ge 1 -and $g.WsSlope * $spanHours -ge 5) { $growth += "working set grows in $($g.Step)" }
+    if ($null -ne $g.HSlope -and $g.HSlope -ge 1 -and $g.HSlope * $spanHours -ge 5) { $growth += "handle count grows in $($g.Step)" }
+}
+foreach ($g in $growth) { $problems.Add($g) }
 
 $pass = ($stats.Cycles -gt 0 -and $stats.VerifyFailures -eq 0 -and $stats.JobFailures -eq 0 -and $stats.LeftoverParts -eq 0 -and $growth.Count -eq 0 -and $failedCycles -eq 0)
 $writtenGB = [math]::Round($stats.Steps * $sourceBytes / 1e9, 1)
-$slopeNote = if ($meaningful) { '' } else { " (slopes not meaningful: $($window.Count) samples over $([math]::Round($spanMinutes)) min in the window; needs 10 or more samples over 10 min or more)" }
-$line = "{0}: {1} cycles, {2} pauses, {3} kills+resumes ({4} killed before the job was saved), {5} verify failures, {6} job failures, {7} leftover parts, working set {8}, handles {9}, at most about {10} GB written (steps x source size){11}" -f
+$slopeNote = if ($meaningful) { '' } else { ' (growth not judged: no step had 4 or more processes over 60 min or more in the window)' }
+$line = "{0}: {1} cycles, {2} pauses, {3} kills+resumes ({4} killed before the job was saved), {5} verify failures, {6} job failures, {7} leftover parts, worst step working set {8}, handles {9}, at most about {10} GB written (steps x source size){11}" -f
     $(if ($pass) { 'SOAK PASS' } else { 'SOAK FAIL' }), $stats.Cycles, $stats.Pauses, $stats.Resumes, $stats.EarlyKills, $stats.VerifyFailures, $stats.JobFailures,
     $stats.LeftoverParts, (Format-Slope $wsSlope), (Format-Slope $handleSlope), $writtenGB, $slopeNote
 
@@ -447,11 +489,13 @@ $md = @(
     '',
     "- Run: $([math]::Round($totalSeconds / 60, 1)) min, seed $Seed, limit $limitText, $($files.Count) files / $([math]::Round($sourceBytes / 1MB)) MiB per copy.",
     "- Samples: $($samples.Count) total, $($window.Count) in the slope window ($([math]::Round($spanMinutes)) min). Log: artifacts/soak/samples.csv.",
-    '- Slope caveat: samples come from many short-lived ferry.exe processes (copy, move, verify, resume); the slope is fitted across all samples in the window, so a mix of step types can bias it. Read the CSV for a single long-lived process.',
+    '- Growth: each process''s peak, one line per step type through those peaks (only processes with 3 or more samples that were not killed count; a step needs 4 or more of them over 60 min or more to be judged; it fails at 1 %/h or more when the fitted rise over that span is also 5 % or more).',
     "- Data written: at most steps x source size ($($stats.Steps) steps). A move on one volume may not rewrite the data; a resumed job only writes what was left. The start-up estimate ($estGB GB) was limit x time or one cycle, whichever is larger.",
     '- `ferry resume` takes no --limit, so resumed jobs ran at full speed.',
     "- $moveNote."
 )
+$md += ''; $md += '| Step | Processes | Span (min) | Peak working set (MB) | Working set slope | Handle slope |'; $md += '|---|---|---|---|---|---|'
+foreach ($g in $stepGrowth) { $md += ('| {0} | {1} | {2:N0} | {3:N0} | {4} | {5} |' -f $g.Step, $g.Processes, $g.SpanMin, $g.PeakWsMB, (Format-Slope $g.WsSlope), (Format-Slope $g.HSlope)) }
 if ($evidenceKept) { $md += '- A cycle failed: the output folders were NOT emptied, and artifacts/soak/failed-cycle-N.txt lists them. The next run empties them.' }
 if ($problems.Count -gt 0) { $md += ''; $md += '## Problems'; foreach ($p in $problems) { $md += "- $p" } }
 $md | Set-Content -Encoding utf8 (Join-Path $outDir 'summary.md')
