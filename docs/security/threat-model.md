@@ -94,6 +94,8 @@ Run by the developer on their own PC. None of it is in `EveryApp.slnx`'s shipped
 
 Design: `docs/superpowers/specs/2026-12-08-ferry-m2-thin-slice-design.md` (section 5), requirements A1 to A10 of `docs/adr/0001-explorer-interception.md` (A8, the quick-paste setting, is not in this round).
 
+Test names in this section are planned in `docs/superpowers/plans/2026-12-08-ferry-m2-thin-slice.md` and land with the slice's code; Task 13 checks every one exists.
+
 Pieces and boundaries:
 - **Ferry.Helper** (per-user tray program, Native AOT, never elevated, no network): a low-level keyboard hook, a clipboard snapshot, Explorer COM calls on a worker thread, and the `IFileOperation` fallback. It trusts nothing it reads from Explorer or the clipboard (TB5).
 - **Ferry.App** (the per-job copy window): receives one job from the helper and runs the unchanged engine. It treats the job as untrusted input (TB9).
