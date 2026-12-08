@@ -26,7 +26,6 @@ internal static class Program
         window.ContentRendered += (_, _) =>
         {
             var ms = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
-            Console.Out.Flush();
             File.WriteAllText(Environment.GetEnvironmentVariable("PROBE_OUT") ?? Path.Combine(Path.GetTempPath(), "probe-out.txt"), ms.ToString("F0"));
             app.Shutdown();
         };

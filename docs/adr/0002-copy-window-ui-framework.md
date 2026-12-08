@@ -1,6 +1,7 @@
 # ADR 0002: UI framework for the per-paste copy window
 
-- **Status:** Accepted (gate passed: every option's cold median is well under 1000 ms)
+- **Status:** Accepted (gate passed on the measured numbers: every option is well under 1000 ms, warm and with the
+  runtime and app files evicted from the cache; a true cold start on the HDD is re-checked in Task 12)
 - **Date:** 2026-12-08
 - **Probes:** `spikes/startup/` (throwaway, not in the solution or CI): `WpfProbe/`, `WinUiProbe/`, `measure.ps1`
 
@@ -41,9 +42,16 @@ Warm = 10 runs, cold = 5 runs each. Cold runs (ms): WPF 450 432 447 450 447; WPF
 
 ## Caveats
 
-- **The cold numbers are barely different from the warm ones.** On an NVMe drive the files load fast either way,
-  and the cache drop only covers the app's folder and the .NET runtime, not Windows' own system DLLs. Treat
-  "cold" as an approximation. A true first-boot run on an HDD system drive would be slower for every option.
+- **The cold numbers are barely different from the warm ones, and that is real, not a failed drop.** `measure.ps1`
+  now proves the drop works before measuring: reading all ~1,900 probe and .NET runtime files through the normal
+  buffered path takes about 110-140 ms when cached and about 480-560 ms right after the drop (about 4x slower,
+  0 files failed to open). The drop therefore does evict those files. But on this NVMe drive the files a start-up
+  actually touches cost only a few tens of milliseconds to re-read, and the drop does not cover Windows' own
+  system DLLs, which stay cached. So "cold" here means "the app's files and the .NET runtime evicted", not a
+  reboot. A start on an HDD system drive would be slower for every option; that is not measured yet and is
+  re-checked with the real window on the HDD in Task 12.
+- The first `ContentRendered` / `Rendering` callback fires slightly before the frame is actually on screen, so
+  every number is a little optimistic by the same small amount for both frameworks.
 - The probe window is small. The real copy window adds a file list and progress updates; start-up of the real
   window must be re-measured when it exists (plan Task 11).
 - ReadyToRun made no measurable difference for these tiny probes (WPF's own framework is already precompiled).
@@ -55,7 +63,9 @@ Warm = 10 runs, cold = 5 runs each. Cold runs (ms): WPF 450 432 447 450 447; WPF
 Use **WPF** for the copy window. Its cold median (about 450 ms) is less than half the one-second target, so it
 meets the gate with room to spare, and it keeps the download small: the WPF window adds nothing to the zip, while
 WinUI 3 would add about 139 MB of Windows App SDK files to every copy of Ferry and a second runtime to keep
-patched. WinUI 3 is about 120 ms faster to first frame, which nobody will notice, so it does not earn that cost.
+patched. The size comparison assumes Ferry
+ships framework-dependent on the installed .NET 10 Desktop Runtime; a self-contained WPF build was not measured and
+would be larger. WinUI 3 is about 120 ms faster to first frame, which nobody will notice, so it does not earn that cost.
 Use plain framework-dependent builds for now; turn ReadyToRun on only if the real window measures slower than
 the target.
 
