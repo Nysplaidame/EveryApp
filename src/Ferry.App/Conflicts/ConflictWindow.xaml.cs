@@ -12,6 +12,7 @@ public partial class ConflictWindow : Window
 {
     private readonly ConflictPromptViewModel _prompt;
     private bool _allowClose;
+    private ConflictPrompt? _focusedFor;
 
     public ConflictWindow(ConflictPromptViewModel prompt, string jobTitle)
     {
@@ -52,8 +53,14 @@ public partial class ConflictWindow : Window
 
     private void OnPromptChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_prompt.HasPrompt && IsLoaded)
+        if (e.PropertyName == nameof(ConflictPromptViewModel.ApplyToAll))
         {
+            return; // ticking the box must not move focus away from it
+        }
+
+        if (_prompt.HasPrompt && IsLoaded && !ReferenceEquals(_prompt.Prompt, _focusedFor))
+        {
+            _focusedFor = _prompt.Prompt;
             SkipButton.Focus(); // each new question starts on the safe choice
         }
     }

@@ -118,6 +118,28 @@ public class HandoffChannelTests
         Assert.Equal(HandoffCodec.MaxReasonChars, reply.Reason!.Length);
     }
 
+    [Fact]
+    public async Task A_window_closed_after_ready_still_waits_for_go_then_reports_not_complete()
+    {
+        var (helperOut, appIn) = Pipe(PipeDirection.Out);
+        var (helperIn, appOut) = Pipe(PipeDirection.In);
+        using var all = new Disposables(helperOut, appIn, helperIn, appOut);
+        var ch = new HandoffChannel(appIn, appOut);
+
+        ch.SendReady();
+        var waiting = ch.WaitForGoAsync(CancellationToken.None);
+        Assert.Equal(HandoffReplyKind.Ready, HandoffCodec.ReadReply(helperIn).Kind);
+        Assert.False(waiting.IsCompleted); // the pipe is still open: the helper must not paste
+
+        HandoffCodec.WriteReply(helperOut, new HandoffReply(HandoffReplyKind.Go));
+        Assert.True(await waiting);
+        ch.TrySendCompleted(false);
+
+        var done = HandoffCodec.ReadReply(helperIn);
+        Assert.Equal(HandoffReplyKind.Completed, done.Kind);
+        Assert.False(done.Complete);
+    }
+
     private sealed class Disposables(params IDisposable[] items) : IDisposable
     {
         public void Dispose()

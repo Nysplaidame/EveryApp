@@ -25,6 +25,7 @@ public partial class CopyWindow : Window
     private DispatcherTimer? _autoClose;
     private bool _jobRunning;
     private bool _closeWhenDone;
+    private bool _ended;
 
     public CopyWindow(CopyJobViewModel job, ConflictPromptViewModel prompt)
     {
@@ -56,6 +57,7 @@ public partial class CopyWindow : Window
     public void JobEnded()
     {
         _jobRunning = false;
+        _ended = true;
         ClosePrompt();
         if (_closeWhenDone)
         {
@@ -71,6 +73,13 @@ public partial class CopyWindow : Window
         }
 
         CloseButton.Focus();
+    }
+
+    /// <summary>Closes the window for good with no cancel step: the helper never said go, so there is nothing to finish.</summary>
+    public void CloseWithoutGo()
+    {
+        _ended = true;
+        Close();
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
@@ -95,6 +104,17 @@ public partial class CopyWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (!_jobRunning && !_ended)
+        {
+            // Ready has been sent, so this window has taken the job. Closing now acts like Esc: cancel, and stay alive until the
+            // helper's go arrives (or its pipe closes), then report "not complete" and close. The process must never exit, and so
+            // the pipe must never close, between Ready and go: the helper would read that as "no window" and let Explorer paste.
+            e.Cancel = true;
+            _closeWhenDone = true;
+            _job.CancelCommand.Execute(null);
+            return;
+        }
+
         if (!_jobRunning)
         {
             _autoClose?.Stop();
@@ -112,12 +132,27 @@ public partial class CopyWindow : Window
     {
         if (_prompt.HasPrompt && _promptWindow is null && IsLoaded)
         {
+            RestoreIfMinimized();
             _promptWindow = new ConflictWindow(_prompt, _job.Title) { Owner = this };
             _promptWindow.Show();
+        }
+        else if (_prompt.HasPrompt && _promptWindow is not null)
+        {
+            RestoreIfMinimized();
+            _promptWindow.Activate();
         }
         else if (!_prompt.HasPrompt)
         {
             ClosePrompt();
+        }
+    }
+
+    /// <summary>An owned window stays hidden while its owner is minimised.</summary>
+    private void RestoreIfMinimized()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
         }
     }
 

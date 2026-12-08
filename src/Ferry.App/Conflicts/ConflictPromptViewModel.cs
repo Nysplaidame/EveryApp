@@ -16,14 +16,31 @@ public sealed class ConflictPromptViewModel : INotifyPropertyChanged
     /// <summary>Write times closer than this count as the same, as in <see cref="ConflictComparison"/>.</summary>
     private static readonly TimeSpan SameAgeWithin = TimeSpan.FromSeconds(2);
 
+    /// <summary>Clicks this soon after a new question appears are ignored, so a double-click never answers a question that was not read.</summary>
+    private static readonly TimeSpan IgnoreClicksFor = TimeSpan.FromMilliseconds(300);
+
     private readonly ConflictPromptQueue _queue;
+    private readonly Func<long> _now;
     private bool _applyToAll;
+    private ConflictPrompt? _shown;
+    private long _shownAt;
 
     public ConflictPromptViewModel(ConflictPromptQueue queue)
+        : this(queue, () => Environment.TickCount64)
+    {
+    }
+
+    /// <param name="queue">The questions.</param>
+    /// <param name="nowMilliseconds">A clock in milliseconds, so tests can move time.</param>
+    public ConflictPromptViewModel(ConflictPromptQueue queue, Func<long> nowMilliseconds)
     {
         ArgumentNullException.ThrowIfNull(queue);
+        ArgumentNullException.ThrowIfNull(nowMilliseconds);
         _queue = queue;
-        _queue.PropertyChanged += (_, _) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+        _now = nowMilliseconds;
+        _shown = queue.Current;
+        _shownAt = _now();
+        _queue.PropertyChanged += OnQueueChanged;
         ReplaceCommand = new RelayCommand(() => Answer(ConflictAnswer.Replace));
         SkipCommand = new RelayCommand(() => Answer(ConflictAnswer.Skip));
         KeepBothCommand = new RelayCommand(() => Answer(ConflictAnswer.KeepBoth));
@@ -31,7 +48,8 @@ public sealed class ConflictPromptViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public ConflictPrompt? Prompt => _queue.Current;
+    /// <summary>The question on screen: only ever updated from the queue's change events (on the window's thread), never read live.</summary>
+    public ConflictPrompt? Prompt => _shown;
 
     public bool HasPrompt => Prompt is not null;
 
@@ -91,7 +109,7 @@ public sealed class ConflictPromptViewModel : INotifyPropertyChanged
 
     private void Answer(ConflictAnswer answer)
     {
-        if (Prompt is not { } shown)
+        if (Prompt is not { } shown || _now() - _shownAt < IgnoreClicksFor.TotalMilliseconds)
         {
             return;
         }
@@ -99,6 +117,18 @@ public sealed class ConflictPromptViewModel : INotifyPropertyChanged
         var all = ApplyToAll;
         ApplyToAll = false; // every new question starts unticked
         _queue.Answer(shown, answer, all);
+    }
+
+    private void OnQueueChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        var current = _queue.Current;
+        if (!ReferenceEquals(current, _shown))
+        {
+            _shown = current;
+            _shownAt = _now();
+        }
+
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 
     private static string FolderOf(FileEntry entry) => Path.GetDirectoryName(entry.FullPath) ?? entry.FullPath;

@@ -111,7 +111,7 @@ public partial class App : Application
             if (!await channel.WaitForGoAsync(CancellationToken.None).ConfigureAwait(true))
             {
                 // Nothing is copied when the helper does not say go.
-                window.Close();
+                window.CloseWithoutGo();
                 Shutdown(0);
                 return;
             }
@@ -126,6 +126,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             _log?.Error("Ferry window stopped unexpectedly: {ErrorType}", ex.GetType().Name);
+            channel.TrySendCompleted(false); // harmless if go never arrived
             Shutdown(ExitUnexpected);
         }
 #pragma warning restore CA1031
