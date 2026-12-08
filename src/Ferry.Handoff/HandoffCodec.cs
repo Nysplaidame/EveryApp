@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Ferry.Handoff;
 
@@ -19,11 +20,16 @@ public static class HandoffCodec
     public const int MaxFrameBytes = 16 * 1024 * 1024;
     public const int MaxSources = 200_000;
     public const int MaxPathChars = 32_767;
+    public const int MaxReasonChars = 1_024;
 
     // Relaxed escaping keeps non-ASCII paths compact so a full-size job fits in one frame.
     private static readonly HandoffJsonContext Context = new(new JsonSerializerOptions
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     });
 
     public static void WriteJob(Stream s, HandoffJob job)
@@ -120,8 +126,18 @@ public static class HandoffCodec
             throw new HandoffException("The job target path is too long.");
         }
 
+        if (!IsWellFormed(job.Target))
+        {
+            throw new HandoffException("The job target path is not valid text.");
+        }
+
         foreach (string source in job.Sources)
         {
+            if (!IsWellFormed(source))
+            {
+                throw new HandoffException("A job source path is not valid text.");
+            }
+
             if (string.IsNullOrEmpty(source))
             {
                 throw new HandoffException("The job has an empty source.");
@@ -140,6 +156,39 @@ public static class HandoffCodec
         {
             throw new HandoffException("The reply kind is not known.");
         }
+
+        if (reply.Complete && reply.Kind != HandoffReplyKind.Completed)
+        {
+            throw new HandoffException("Only a completed reply can be marked complete.");
+        }
+
+        if (reply.Reason is { Length: > MaxReasonChars })
+        {
+            throw new HandoffException("The reply reason is too long.");
+        }
+    }
+
+    // An unpaired surrogate would be silently turned into U+FFFD by UTF-8, pointing at a different path.
+    private static bool IsWellFormed(string? text)
+    {
+        if (text is null)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(text[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static void WriteFrame(Stream s, byte[] body)

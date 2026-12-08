@@ -181,4 +181,60 @@ public sealed class HandoffCodecTests
 
         Assert.Equal(reply, HandoffCodec.ReadReply(ms));
     }
+
+    [Fact]
+    public void Lone_surrogate_path_is_refused()
+    {
+        Assert.Throws<HandoffException>(() => HandoffCodec.WriteJob(new MemoryStream(), Job(["a\uD800b"], mode: HandoffMode.Move)));
+        Assert.Throws<HandoffException>(() => HandoffCodec.WriteJob(new MemoryStream(), Job(["a"], target: "x\uDC00")));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadJob(FrameJson(JobJson("[\"a\\uD800b\"]"))));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadJob(FrameJson(JobJson("[\"a\"]", "\"x\\uDC00\""))));
+    }
+
+    [Fact]
+    public void Missing_member_is_refused()
+    {
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadReply(FrameJson("{}")));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadJob(FrameJson(
+            $"{{\"Version\":1,\"JobId\":\"{Guid.NewGuid()}\",\"Sources\":[\"a\"],\"Target\":\"t\"}}")));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadJob(FrameJson(
+            "{\"Version\":1,\"Mode\":\"Copy\",\"Sources\":[\"a\"],\"Target\":\"t\"}")));
+    }
+
+    [Fact]
+    public void Duplicate_or_unknown_property_is_refused()
+    {
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadReply(FrameJson("{\"Kind\":\"Go\",\"Kind\":\"Ready\"}")));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadReply(FrameJson("{\"Kind\":\"Go\",\"Extra\":1}")));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadJob(FrameJson(
+            JobJson("[\"a\"]").Replace("\"Mode\":\"Copy\"", "\"Mode\":\"Copy\",\"Mode\":\"Move\"", StringComparison.Ordinal))));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadJob(FrameJson(
+            JobJson("[\"a\"]").Replace("\"Mode\"", "\"Extra\":true,\"Mode\"", StringComparison.Ordinal))));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("\"copy\"")]
+    [InlineData("\"Copy, Move\"")]
+    [InlineData("\"0\"")]
+    public void Loose_enum_values_are_refused(string mode)
+    {
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadJob(FrameJson(
+            JobJson("[\"a\"]").Replace("\"Mode\":\"Copy\"", $"\"Mode\":{mode}", StringComparison.Ordinal))));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadReply(FrameJson($"{{\"Kind\":{mode}}}")));
+    }
+
+    [Fact]
+    public void Reply_complete_flag_and_reason_length_are_checked()
+    {
+        Assert.Throws<HandoffException>(() => HandoffCodec.WriteReply(new MemoryStream(), new HandoffReply(HandoffReplyKind.Go, Complete: true)));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadReply(FrameJson("{\"Kind\":\"Ready\",\"Complete\":true}")));
+
+        string longReason = new('r', HandoffCodec.MaxReasonChars + 1);
+        Assert.Throws<HandoffException>(() => HandoffCodec.WriteReply(new MemoryStream(), new HandoffReply(HandoffReplyKind.Refused, longReason)));
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadReply(FrameJson($"{{\"Kind\":\"Refused\",\"Reason\":\"{longReason}\"}}")));
+
+        using MemoryStream ms = new();
+        HandoffCodec.WriteReply(ms, new HandoffReply(HandoffReplyKind.Refused, new string('r', HandoffCodec.MaxReasonChars)));
+    }
 }
