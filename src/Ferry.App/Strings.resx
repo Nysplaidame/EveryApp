@@ -27,4 +27,61 @@
   <data name="RefusedInsideSource" xml:space="preserve">
     <value>You can't paste a folder inside a source folder.</value>
   </data>
+  <data name="ConflictSentence" xml:space="preserve">
+    <value>The one you're copying is {0} and {1}.</value>
+  </data>
+  <data name="ConflictBothSame" xml:space="preserve">
+    <value>Both files have the same size and date.</value>
+  </data>
+  <data name="ConflictNewer" xml:space="preserve">
+    <value>newer (by {0})</value>
+  </data>
+  <data name="ConflictOlder" xml:space="preserve">
+    <value>older (by {0})</value>
+  </data>
+  <data name="ConflictSameAge" xml:space="preserve">
+    <value>the same age</value>
+  </data>
+  <data name="ConflictBigger" xml:space="preserve">
+    <value>{0} bigger</value>
+  </data>
+  <data name="ConflictSmaller" xml:space="preserve">
+    <value>{0} smaller</value>
+  </data>
+  <data name="ConflictSameSize" xml:space="preserve">
+    <value>the same size</value>
+  </data>
+  <data name="ConflictMinute" xml:space="preserve">
+    <value>{0} minute</value>
+  </data>
+  <data name="ConflictMinutes" xml:space="preserve">
+    <value>{0} minutes</value>
+  </data>
+  <data name="ConflictHour" xml:space="preserve">
+    <value>{0} hour</value>
+  </data>
+  <data name="ConflictHours" xml:space="preserve">
+    <value>{0} hours</value>
+  </data>
+  <data name="ConflictDay" xml:space="preserve">
+    <value>{0} day</value>
+  </data>
+  <data name="ConflictDays" xml:space="preserve">
+    <value>{0} days</value>
+  </data>
+  <data name="ConflictMonth" xml:space="preserve">
+    <value>{0} month</value>
+  </data>
+  <data name="ConflictMonths" xml:space="preserve">
+    <value>{0} months</value>
+  </data>
+  <data name="ConflictYear" xml:space="preserve">
+    <value>{0} year</value>
+  </data>
+  <data name="ConflictYears" xml:space="preserve">
+    <value>{0} years</value>
+  </data>
+  <data name="ConflictOthersKeepCopying" xml:space="preserve">
+    <value>Other files keep copying while you decide.</value>
+  </data>
 </root>

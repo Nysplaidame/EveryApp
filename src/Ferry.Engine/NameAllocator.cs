@@ -3,7 +3,7 @@ using EveryApp.Core.FileSystem;
 namespace Ferry.Engine;
 
 /// <summary>Finds a free "name (2).ext" style name next to a taken one.</summary>
-internal static class NameAllocator
+public static class NameAllocator
 {
     private const int MaxNumber = 9999;
 
