@@ -31,7 +31,21 @@ public class JobIntakeTests
         var job = Job(target, source);
 
         var accepted = Assert.IsType<IntakeResult.Accepted>(JobIntake.Check(job));
-        Assert.Same(job, accepted.Job);
+        Assert.Equal(job.JobId, accepted.Job.JobId);
+        Assert.Equal(job.Mode, accepted.Job.Mode);
+        Assert.Equal(job.Sources, accepted.Job.Sources);
+        Assert.Equal(job.Target, accepted.Job.Target);
+    }
+
+    [Fact]
+    public void Accepted_job_carries_the_normalised_paths_that_were_checked()
+    {
+        var job = Job(@"C:\b\new\..\", @"C:\a\.\f.txt", @"C:\a\sub\..\g.txt");
+
+        var accepted = Assert.IsType<IntakeResult.Accepted>(JobIntake.Check(job));
+
+        Assert.Equal([@"C:\a\f.txt", @"C:\a\g.txt"], accepted.Job.Sources);
+        Assert.Equal(@"C:\b", accepted.Job.Target);
     }
 
     [Fact]

@@ -9,6 +9,7 @@ public abstract record IntakeResult
     {
     }
 
+    /// <summary>The job to run, with its sources and target normalised exactly as they were checked.</summary>
     public sealed record Accepted(HandoffJob Job) : IntakeResult;
 
     public sealed record Refused(string Reason) : IntakeResult;

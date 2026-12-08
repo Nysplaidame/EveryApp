@@ -8,7 +8,7 @@ namespace Ferry.App.Conflicts;
 
 /// <summary>
 /// The engine's file-exists resolver for the window. Up to 8 workers may ask at once; this shows one question at a time
-/// (<see cref="Current"/>) and keeps the rest waiting. A worker is never blocked: it awaits a task that <see cref="Answer"/> completes.
+/// (<see cref="Current"/>) and keeps the rest waiting. A worker is never blocked: it awaits a task that <see cref="Answer(ConflictAnswer, bool)"/> completes.
 /// Property changes are raised on the context captured when the queue was made (the window's), or directly when there is none.
 /// </summary>
 [SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Named for what it is: the queue of file-exists questions.")]
@@ -97,7 +97,19 @@ public sealed class ConflictPromptQueue : IConflictResolver, INotifyPropertyChan
     }
 
     /// <summary>Applies the person's choice to <see cref="Current"/>; with <paramref name="applyToAll"/> also to every waiting and later question.</summary>
-    public void Answer(ConflictAnswer answer, bool applyToAll)
+    public void Answer(ConflictAnswer answer, bool applyToAll) => AnswerCore(null, answer, applyToAll);
+
+    /// <summary>
+    /// Like <see cref="Answer(ConflictAnswer, bool)"/>, but only when <paramref name="expected"/> is still <see cref="Current"/>: a click meant
+    /// for a question that has already gone (answered, or cancelled) never answers the next one.
+    /// </summary>
+    public void Answer(ConflictPrompt expected, ConflictAnswer answer, bool applyToAll)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        AnswerCore(expected, answer, applyToAll);
+    }
+
+    private void AnswerCore(ConflictPrompt? expected, ConflictAnswer answer, bool applyToAll)
     {
         var rule = answer switch
         {
@@ -109,7 +121,7 @@ public sealed class ConflictPromptQueue : IConflictResolver, INotifyPropertyChan
 
         lock (_gate)
         {
-            if (_current is null)
+            if (_current is null || (expected is not null && !ReferenceEquals(_current.Prompt, expected)))
             {
                 return;
             }

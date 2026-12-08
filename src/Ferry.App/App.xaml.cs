@@ -1,9 +1,17 @@
 using System.IO;
 using System.IO.Pipes;
 using System.Windows;
+using EveryApp.Core.FileSystem;
+using EveryApp.Core.Jobs;
+using EveryApp.Core.Logging;
 using EveryApp.Core.Power;
+using EveryApp.Core.Settings;
+using Ferry.App.Conflicts;
+using Ferry.App.Copy;
 using Ferry.App.Intake;
+using Ferry.Engine;
 using Ferry.Handoff;
+using Serilog;
 
 namespace Ferry.App;
 
@@ -12,6 +20,9 @@ public partial class App : Application
     private const int ExitBadStart = 2;
     private const int ExitElevated = 3;
     private const int ExitRefused = 4;
+    private const int ExitUnexpected = 10;
+
+    private ILogger? _log;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -48,23 +59,36 @@ public partial class App : Application
             return;
         }
 
-        if (JobIntake.Check(job) is IntakeResult.Refused refused)
+        switch (JobIntake.Check(job))
         {
-            try
-            {
-                channel.SendRefused(refused.Reason);
-            }
-            catch (IOException)
-            {
-                // The helper is already gone; there is nobody to tell.
-            }
+            case IntakeResult.Refused refused:
+                try
+                {
+                    channel.SendRefused(refused.Reason);
+                }
+                catch (IOException)
+                {
+                    // The helper is already gone; there is nobody to tell.
+                }
 
-            channel.Dispose();
-            Shutdown(ExitRefused);
-            return;
+                channel.Dispose();
+                Shutdown(ExitRefused);
+                return;
+            case IntakeResult.Accepted accepted:
+                // From here on only the normalised paths that were checked are used.
+                _ = RunAsync(accepted.Job, channel);
+                return;
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (_log is not null)
+        {
+            LogSetup.Close(_log);
         }
 
-        _ = RunAsync(job, channel);
+        base.OnExit(e);
     }
 
     private async Task RunAsync(HandoffJob job, HandoffChannel channel)
@@ -72,28 +96,62 @@ public partial class App : Application
         using var owned = channel;
         try
         {
-            // Task 12: show the copy window here, before SendReady.
+            var mode = job.Mode == HandoffMode.Move ? CopyMode.Move : CopyMode.Copy;
+            var pause = new PauseGate();
+            using var cancel = new CancellationTokenSource();
+            var view = new CopyJobViewModel(mode, job.Sources, job.Target, pause, cancel, AppPaths.Logs, new ExplorerFolderOpener());
+
+            // Made on this (the window's) thread, so its changes are raised here.
+            var queue = new ConflictPromptQueue(new WindowsFileSystem());
+            var window = new CopyWindow(view, new ConflictPromptViewModel(queue));
+            window.Closed += (_, _) => Shutdown(0);
+            window.Show(); // shown before Ready, so the helper only lets go of the paste once the window is up
+
             channel.SendReady();
-            if (!await channel.WaitForGoAsync(CancellationToken.None))
+            if (!await channel.WaitForGoAsync(CancellationToken.None).ConfigureAwait(true))
             {
-                // Task 12: close the window. Nothing is copied when the helper does not say go.
+                // Nothing is copied when the helper does not say go.
+                window.Close();
                 Shutdown(0);
                 return;
             }
 
-            StartJob(job, channel);
+            await StartJobAsync(job, channel, window, view, queue, pause, cancel.Token).ConfigureAwait(true);
         }
         catch (IOException)
         {
             Shutdown(ExitBadStart);
         }
+#pragma warning disable CA1031 // Last-resort boundary: Shutdown mode is explicit, so an escaped exception would leave a hidden process.
+        catch (Exception ex)
+        {
+            _log?.Error("Ferry window stopped unexpectedly: {ErrorType}", ex.GetType().Name);
+            Shutdown(ExitUnexpected);
+        }
+#pragma warning restore CA1031
     }
 
-    /// <summary>Seam for Task 12: run the copy with the engine and report back with <see cref="HandoffChannel.TrySendCompleted"/>.</summary>
-    private void StartJob(HandoffJob job, HandoffChannel channel)
+    /// <summary>Runs the copy with the engine, then tells the helper whether every item finished with no problems.</summary>
+    private async Task StartJobAsync(
+        HandoffJob job, HandoffChannel channel, CopyWindow window, CopyJobViewModel view, ConflictPromptQueue queue, PauseGate pause, CancellationToken ct)
     {
-        _ = job;
-        _ = channel;
-        Shutdown(0);
+        var complete = false;
+        if (!view.IsEnded) // cancelled in the moment before go: nothing is copied
+        {
+            try
+            {
+                _log = LogSetup.Create("ferry-window");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log = null; // a log that can't be opened never stops the copy
+            }
+
+            window.JobStarted();
+            complete = await JobRunner.RunAsync(job, view, queue, pause, _log, ct).ConfigureAwait(true);
+        }
+
+        channel.TrySendCompleted(complete);
+        window.JobEnded();
     }
 }

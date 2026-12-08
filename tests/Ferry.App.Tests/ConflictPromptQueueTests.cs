@@ -142,6 +142,25 @@ public class ConflictPromptQueueTests
     }
 
     [Fact]
+    public async Task An_answer_meant_for_an_earlier_question_is_ignored()
+    {
+        var q = NewQueue();
+        var a = Ask(q, "a").AsTask();
+        var b = Ask(q, "b").AsTask();
+        var shown = q.Current!;
+
+        q.Answer(shown, ConflictAnswer.Replace, applyToAll: false);
+        q.Answer(shown, ConflictAnswer.Replace, applyToAll: false); // a second click on the same, now gone, question
+
+        Assert.Equal(ConflictRule.Overwrite, await a);
+        Assert.False(b.IsCompleted);
+        Assert.Equal("b", q.Current!.Incoming.FullPath);
+
+        q.Answer(q.Current, ConflictAnswer.Skip, applyToAll: false);
+        Assert.Equal(ConflictRule.Skip, await b);
+    }
+
+    [Fact]
     public async Task Property_changes_are_raised_on_the_captured_context()
     {
         var context = new RecordingContext();

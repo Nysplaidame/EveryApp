@@ -39,7 +39,8 @@ public static class JobIntake
             return new IntakeResult.Refused(Strings.RefusedInsideSource);
         }
 
-        return new IntakeResult.Accepted(job);
+        // The copy runs on exactly the paths checked here, never on the raw strings the helper sent.
+        return new IntakeResult.Accepted(job with { Sources = sources, Target = target });
     }
 
     private static bool IsSameOrInside(string path, string folder)

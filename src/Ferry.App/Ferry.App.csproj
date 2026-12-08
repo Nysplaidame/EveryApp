@@ -5,6 +5,10 @@
     <AssemblyName>Ferry.App</AssemblyName>
     <RootNamespace>Ferry.App</RootNamespace>
     <UseWPF>true</UseWPF>
+    <!-- Per-monitor DPI (100–200 % scaling) and run as the invoking user. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF0001: the Fluent theme (Application.ThemeMode) is marked experimental in .NET 10. Only this warning is suppressed. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
