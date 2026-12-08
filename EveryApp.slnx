@@ -4,6 +4,7 @@
     <Project Path="src/Ferry.Engine/Ferry.Engine.csproj" />
     <Project Path="src/Ferry.Cli/Ferry.Cli.csproj" />
     <Project Path="src/Ferry.Handoff/Ferry.Handoff.csproj" />
+    <Project Path="src/Ferry.App/Ferry.App.csproj" />
   </Folder>
   <Folder Name="/bench/">
     <Project Path="bench/Ferry.Bench/Ferry.Bench.csproj" />
@@ -13,5 +14,6 @@
     <Project Path="tests/Ferry.Engine.Tests/Ferry.Engine.Tests.csproj" />
     <Project Path="tests/Ferry.Cli.Tests/Ferry.Cli.Tests.csproj" />
     <Project Path="tests/Ferry.Handoff.Tests/Ferry.Handoff.Tests.csproj" />
+    <Project Path="tests/Ferry.App.Tests/Ferry.App.Tests.csproj" />
   </Folder>
 </Solution>

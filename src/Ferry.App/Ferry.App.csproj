@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Ferry.App</AssemblyName>
+    <RootNamespace>Ferry.App</RootNamespace>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ferry.Engine\Ferry.Engine.csproj" />
+    <ProjectReference Include="..\Ferry.Handoff\Ferry.Handoff.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="ElevatedRefusal" xml:space="preserve">
+    <value>Ferry is running as administrator. Start it normally, without 'Run as administrator'.</value>
+  </data>
+  <data name="AppTitle" xml:space="preserve">
+    <value>Ferry</value>
+  </data>
+  <data name="RefusedBadPath" xml:space="preserve">
+    <value>Ferry can't paste here. One of the paths isn't a normal folder or file location.</value>
+  </data>
+  <data name="RefusedSameFolder" xml:space="preserve">
+    <value>You're pasting into the same folder the files came from.</value>
+  </data>
+  <data name="RefusedInsideSource" xml:space="preserve">
+    <value>You can't paste a folder inside a source folder.</value>
+  </data>
+</root>
