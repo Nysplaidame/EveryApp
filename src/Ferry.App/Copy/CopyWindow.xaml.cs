@@ -26,6 +26,7 @@ public partial class CopyWindow : Window
     private bool _jobRunning;
     private bool _closeWhenDone;
     private bool _ended;
+    private ConflictPrompt? _broughtForwardFor;
 
     public CopyWindow(CopyJobViewModel job, ConflictPromptViewModel prompt)
     {
@@ -132,12 +133,15 @@ public partial class CopyWindow : Window
     {
         if (_prompt.HasPrompt && _promptWindow is null && IsLoaded)
         {
+            _broughtForwardFor = _prompt.Prompt;
             RestoreIfMinimized();
             _promptWindow = new ConflictWindow(_prompt, _job.Title) { Owner = this };
             _promptWindow.Show();
         }
-        else if (_prompt.HasPrompt && _promptWindow is not null)
+        else if (_prompt.HasPrompt && _promptWindow is not null && !ReferenceEquals(_prompt.Prompt, _broughtForwardFor))
         {
+            // Only a new question brings the prompt forward; count changes and ticking "Apply to all" must not steal focus.
+            _broughtForwardFor = _prompt.Prompt;
             RestoreIfMinimized();
             _promptWindow.Activate();
         }
