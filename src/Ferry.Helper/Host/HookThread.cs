@@ -30,6 +30,7 @@ internal sealed unsafe class HookThread : IDisposable
     private const uint FlagInjected = 0x10;        // LLKHF_INJECTED
     private const uint FlagUp = 0x80;              // LLKHF_UP
     private const int ReinstallLogEveryMs = 60_000;
+    private const int TimingLogEveryMs = 600_000; // 10 minutes
 
     // The callback is static (it is a native function pointer); this is the one hook the process has.
     private static HookThread? s_current;
@@ -41,6 +42,7 @@ internal sealed unsafe class HookThread : IDisposable
     private readonly HelperLog _log;
     private readonly ExplorerProcessCache _explorer = new();
     private readonly PasteKeyTracker _tracker = new();
+    private readonly HookTimingStats _timing = new(); // written by the callback and read by the timer, both on the hook thread
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _ready = new(false);
 
@@ -49,6 +51,7 @@ internal sealed unsafe class HookThread : IDisposable
     private volatile uint _lastCallbackTick;
     private volatile bool _installed;
     private int _lastReinstallLog;
+    private int _lastTimingLog = Environment.TickCount;
     private bool _everLoggedReinstall;
     private int _reinstallsSinceLog;
     private int _disposed;
@@ -120,6 +123,7 @@ internal sealed unsafe class HookThread : IDisposable
                 if (msg.message == PInvoke.WM_TIMER && msg.hwnd.IsNull)
                 {
                     CheckHook();
+                    LogTimingIfDue();
                     continue;
                 }
                 PInvoke.TranslateMessage(in msg);
@@ -134,6 +138,7 @@ internal sealed unsafe class HookThread : IDisposable
         {
             if (timer != 0) PInvoke.KillTimer(default, timer);
             RemoveHookNow();
+            LogTiming(); // once more on the way out, so a short run still leaves a line
             _ready.Set();
         }
     }
@@ -172,6 +177,21 @@ internal sealed unsafe class HookThread : IDisposable
         }
     }
 
+    private void LogTimingIfDue()
+    {
+        int now = Environment.TickCount;
+        if (unchecked(now - _lastTimingLog) < TimingLogEveryMs) return;
+        _lastTimingLog = now;
+        LogTiming();
+    }
+
+    /// <summary>Logs and resets the callback timing. Timer or thread exit only, never inside the hook callback.</summary>
+    private void LogTiming()
+    {
+        string? line = _timing.TakeLine(Stopwatch.Frequency);
+        if (line is not null) _log.Info(line);
+    }
+
     private static uint LastInputTick()
     {
         var info = new LASTINPUTINFO { cbSize = (uint)sizeof(LASTINPUTINFO) };
@@ -181,19 +201,27 @@ internal sealed unsafe class HookThread : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static LRESULT HookProc(int code, WPARAM wParam, LPARAM lParam)
     {
+        long entered = Stopwatch.GetTimestamp();
+        HookThread? self = s_current;
+        LRESULT result;
         if (code >= 0)
         {
             try
             {
-                HookThread? self = s_current;
-                if (self is not null && self.OnKey((KBDLLHOOKSTRUCT*)lParam.Value)) return (LRESULT)1;
+                if (self is not null && self.OnKey((KBDLLHOOKSTRUCT*)lParam.Value))
+                {
+                    self._timing.Record(Stopwatch.GetTimestamp() - entered);
+                    return (LRESULT)1;
+                }
             }
             catch (Exception)
             {
                 // Never let an exception cross into Windows: pass the key on.
             }
         }
-        return PInvoke.CallNextHookEx(default, code, wParam, lParam);
+        result = PInvoke.CallNextHookEx(default, code, wParam, lParam);
+        if (code >= 0) self?._timing.Record(Stopwatch.GetTimestamp() - entered);
+        return result;
     }
 
     /// <summary>True to swallow the key. Hook thread only; allocation-free.</summary>
