@@ -18,6 +18,7 @@ internal sealed class ComCallWatchdog : IDisposable
     private readonly bool _enabled;
     private readonly Timer _timer;
     private bool _armed = true;
+    private volatile bool _expired; // set on a timer thread, read on the owning thread
 
     public ComCallWatchdog(TimeSpan limit)
     {
@@ -27,7 +28,7 @@ internal sealed class ComCallWatchdog : IDisposable
     }
 
     /// <summary>True once the time limit has passed.</summary>
-    public bool Expired { get; private set; }
+    public bool Expired => _expired;
 
     public void Dispose()
     {
@@ -42,7 +43,7 @@ internal sealed class ComCallWatchdog : IDisposable
         lock (_gate)
         {
             if (!_armed) return;
-            Expired = true;
+            _expired = true;
             if (_enabled) PInvoke.CoCancelCall(_threadId, 0); // no call pending is fine: it just reports that
         }
     }

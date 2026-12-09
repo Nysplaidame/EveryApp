@@ -10,7 +10,7 @@ namespace Ferry.Helper.Paste;
 /// <summary>
 /// The folder a paste goes into: its shell item id list (PIDL), owned by this object, and its file-system path when it
 /// has one. <see cref="FileSystemPath"/> is null for virtual folders (This PC, Home, a phone, a zip folder, a library
-/// root, search results). The path comes from the shell and is untrusted text: nothing here opens or resolves it.
+/// root, search results) and for anything that is not a folder. The path comes from the shell and is untrusted text: nothing here opens or resolves it.
 /// <para>Create and use it on the helper's STA worker thread. <see cref="Dispose"/> frees the PIDL exactly once.</para>
 /// </summary>
 internal sealed unsafe class PasteTargetHandle : IDisposable
@@ -75,7 +75,16 @@ internal sealed unsafe class PasteTargetHandle : IDisposable
         if (pidl != 0) PInvoke.ILFree((ITEMIDLIST*)pidl);
     }
 
-    /// <summary>The path only when the shell says the folder is part of the file system and gives a path for it.</summary>
+    /// <summary>
+    /// True for a real file-system folder. A zip shown as a folder is a file-system folder too, but it is also a file
+    /// (a stream), and only Windows can paste into it, so it gets no path.
+    /// </summary>
+    internal static bool IsPlainFileSystemFolder(SFGAO_FLAGS attributes) =>
+        (attributes & SFGAO_FLAGS.SFGAO_FILESYSTEM) != 0
+        && (attributes & SFGAO_FLAGS.SFGAO_FOLDER) != 0
+        && (attributes & SFGAO_FLAGS.SFGAO_STREAM) == 0;
+
+    /// <summary>The path only when the shell says the folder is a plain file-system folder and gives a path for it.</summary>
     private static string? PathOf(nint pidl)
     {
         IShellItem* item = null;
@@ -86,8 +95,8 @@ internal sealed unsafe class PasteTargetHandle : IDisposable
             if (PInvoke.SHCreateItemFromIDList((ITEMIDLIST*)pidl, &iid, (void**)&item).Failed || item == null) return null;
 
             SFGAO_FLAGS attributes = 0;
-            item->GetAttributes(SFGAO_FLAGS.SFGAO_FILESYSTEM, &attributes);
-            if ((attributes & SFGAO_FLAGS.SFGAO_FILESYSTEM) == 0) return null;
+            item->GetAttributes(SFGAO_FLAGS.SFGAO_FILESYSTEM | SFGAO_FLAGS.SFGAO_FOLDER | SFGAO_FLAGS.SFGAO_STREAM, &attributes);
+            if (!IsPlainFileSystemFolder(attributes)) return null;
 
             buffer = ArrayPool<char>.Shared.Rent(MaxPathChars);
             fixed (char* p = buffer)

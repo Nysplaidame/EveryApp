@@ -48,6 +48,53 @@ public class TargetLookupTests
     }
 
     [Fact, Trait("Category", "Machine")]
+    public void Plain_folder_target_has_its_path()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "ferry-target-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string? path = OnSta(() =>
+            {
+                using var target = FolderTarget(root);
+                return target.FileSystemPath;
+            });
+
+            Assert.Equal(root, path, ignoreCase: true);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact, Trait("Category", "Machine")]
+    public void Zip_folder_target_has_no_path()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "ferry-target-" + Guid.NewGuid().ToString("N"));
+        string content = Path.Combine(root, "content");
+        string zip = Path.Combine(root, "a.zip");
+        Directory.CreateDirectory(content);
+        File.WriteAllText(Path.Combine(content, "inside.txt"), "inside");
+        System.IO.Compression.ZipFile.CreateFromDirectory(content, zip);
+        try
+        {
+            (nint pidl, string? path) = OnSta(() =>
+            {
+                using var target = FolderTarget(zip);
+                return (target.Pidl, target.FileSystemPath);
+            });
+
+            Assert.NotEqual(0, pidl);
+            Assert.Null(path); // Ferry cannot copy into a zip: the helper must use Windows' paste
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact, Trait("Category", "Machine")]
     public void Stock_paste_copies_clipboard_files()
     {
         string root = Path.Combine(Path.GetTempPath(), "ferry-stockpaste-" + Guid.NewGuid().ToString("N"));
