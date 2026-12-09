@@ -35,8 +35,6 @@ public class PasteCoordinatorTests
         Assert.False(PasteCoordinator.ShouldEmptyClipboard(move: true, notCompleted, 7, 7));
     }
 
-    private const string ThisPcName = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"; // a virtual folder: no file-system path
-
     private sealed class Rig : IDisposable
     {
         private readonly string _logDirectory = Path.Combine(Path.GetTempPath(), "ferry-helper-test-" + Guid.NewGuid().ToString("N"));
@@ -50,8 +48,11 @@ public class PasteCoordinatorTests
         public int Notices;
         public bool StockResult = true;
         public Func<LaunchResult> LaunchResult { get; set; } = () => new LaunchResult(LaunchOutcome.FallBack, "the copy window could not be started", Task.FromResult<HandoffReply?>(null));
-        public string? TargetName { get; set; } = ThisPcName;
+        /// <summary>The fake target's file-system path; null is a virtual folder (like This PC).</summary>
+        public string? TargetPath { get; set; }
 
+        // The coordinator's worker thread is already running, and it is the queue's only reader. Tests must not call
+        // Wake: they drive Drain themselves. The target is a fake: no shell call is made anywhere in these tests.
         public Rig()
         {
             _log = HelperLog.StartIn(_logDirectory);
@@ -62,9 +63,9 @@ public class PasteCoordinatorTests
                 () => Interlocked.Increment(ref Notices),
                 _log)
             {
-                FindTarget = _ => TargetName is null ? PasteTargetHandle.Nothing() : PasteTargetHandle.FromParsingName(TargetName),
+                FindTarget = _ => PasteTargetHandle.Fake(TargetPath),
                 ClipboardSequence = () => CurrentSequence,
-                RunStockPaste = (_, _, _) => { Interlocked.Increment(ref StockCalls); return StockResult; },
+                RunStockPaste = (_, _, _, _) => { Interlocked.Increment(ref StockCalls); return StockResult; },
             };
         }
 
@@ -109,7 +110,7 @@ public class PasteCoordinatorTests
     [Fact]
     public void Windows_paste_after_a_copy_window_fallback_is_not_run_when_the_clipboard_changed()
     {
-        using var rig = new Rig { TargetName = Path.GetTempPath() };
+        using var rig = new Rig { TargetPath = Path.GetTempPath() };
         rig.Press(snapshotSequence: 5);
         rig.CurrentSequence = 9;
         rig.Coordinator.Drain();

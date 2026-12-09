@@ -18,6 +18,7 @@ internal sealed unsafe class PasteTargetHandle : IDisposable
     private const int MaxPathChars = 32_768; // long paths: SHGetPathFromIDListEx fills any buffer it is given
 
     private nint _pidl;
+    private bool _ownsPidl = true; // false for the test-only fake: its PIDL is a dummy the shell never sees
 
     private PasteTargetHandle(nint pidl, string? fileSystemPath)
     {
@@ -35,6 +36,12 @@ internal sealed unsafe class PasteTargetHandle : IDisposable
 
     /// <summary>Takes ownership of <paramref name="pidl"/> (freed with <c>ILFree</c> on dispose). Never throws.</summary>
     internal static PasteTargetHandle FromPidl(nint pidl) => new(pidl, pidl == 0 ? null : PathOf(pidl));
+
+    /// <summary>
+    /// Tests only: a handle with a dummy non-zero PIDL and a chosen path (null for a virtual folder). No shell call is
+    /// made, and the dummy is never freed. It must never reach real shell code: only fakes may receive it.
+    /// </summary>
+    internal static PasteTargetHandle Fake(string? fileSystemPath) => new(1, fileSystemPath) { _ownsPidl = false };
 
     /// <summary>A handle that points nowhere: <see cref="Pidl"/> is 0 and a stock paste into it fails.</summary>
     internal static PasteTargetHandle Nothing() => new(0, null);
@@ -72,7 +79,7 @@ internal sealed unsafe class PasteTargetHandle : IDisposable
     private void Free()
     {
         nint pidl = Interlocked.Exchange(ref _pidl, 0);
-        if (pidl != 0) PInvoke.ILFree((ITEMIDLIST*)pidl);
+        if (pidl != 0 && _ownsPidl) PInvoke.ILFree((ITEMIDLIST*)pidl);
     }
 
     /// <summary>

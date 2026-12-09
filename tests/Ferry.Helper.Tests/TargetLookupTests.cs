@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using Ferry.Helper.Paste;
 
 namespace Ferry.Helper.Tests;
@@ -6,6 +7,9 @@ namespace Ferry.Helper.Tests;
 [Collection(SharedClipboard.Name)]
 public class TargetLookupTests
 {
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
     /// <summary>The shell code only runs on an STA thread, as it will on the helper's worker thread.</summary>
     private static T OnSta<T>(Func<T> work)
     {
@@ -116,7 +120,7 @@ public class TargetLookupTests
                 using var target = FolderTarget(destination);
                 Assert.NotNull(target.FileSystemPath);
                 Assert.Equal(destination, target.FileSystemPath, ignoreCase: true);
-                return StockPaste.Run(0, target, move: false);
+                return StockPaste.Run(0, target, move: false, expectedSequence: GetClipboardSequenceNumber());
             });
 
             Assert.True(ok);
@@ -124,6 +128,38 @@ public class TargetLookupTests
             Assert.Equal("b", File.ReadAllText(Path.Combine(destination, "b.txt")));
             Assert.True(File.Exists(a)); // a copy, not a move
             Assert.True(File.Exists(b));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact, Trait("Category", "Machine")]
+    public void Stock_paste_does_nothing_when_the_clipboard_changed_since_the_key_press()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "ferry-stockpaste-" + Guid.NewGuid().ToString("N"));
+        string source = Path.Combine(root, "source");
+        string destination = Path.Combine(root, "destination");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(destination);
+        string a = Path.Combine(source, "a.txt");
+        File.WriteAllText(a, "a");
+        try
+        {
+            using var sandbox = new ClipboardSandbox();
+            sandbox.SetFiles([a], effect: 1); // DROPEFFECT_COPY
+            uint wrong = unchecked(GetClipboardSequenceNumber() + 1); // as if the user copied again after the key press
+
+            bool ok = OnSta(() =>
+            {
+                using var target = FolderTarget(destination);
+                return StockPaste.Run(0, target, move: false, expectedSequence: wrong);
+            });
+
+            Assert.False(ok);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(destination));
+            Assert.True(File.Exists(a));
         }
         finally
         {
@@ -144,7 +180,7 @@ public class TargetLookupTests
             bool ok = OnSta(() =>
             {
                 using var target = FolderTarget(root);
-                return StockPaste.Run(0, target, move: false);
+                return StockPaste.Run(0, target, move: false, expectedSequence: GetClipboardSequenceNumber());
             });
 
             Assert.False(ok);

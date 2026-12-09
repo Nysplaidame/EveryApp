@@ -70,6 +70,8 @@ internal sealed class PasteCoordinator : IDisposable
         _launch = launch;
         _showNotice = showNotice;
         _log = log;
+        // The worker thread starts here, before the init properties above are set, and it is the queue's only reader.
+        // Tests must not call Wake (the worker would race Drain for the queue): they drive Drain themselves.
         _thread = new Thread(Run) { IsBackground = true, Name = "Ferry paste worker" };
         _thread.SetApartmentState(ApartmentState.STA);
         _thread.Start();
@@ -88,8 +90,8 @@ internal sealed class PasteCoordinator : IDisposable
     /// <summary>Presses thrown away because an earlier one failed. Tests read it.</summary>
     internal int DiscardedPresses { get; private set; }
 
-    /// <summary>Tests: Windows' own paste (owner window, target, move). Production: <see cref="StockPaste.Run"/>.</summary>
-    internal Func<nint, PasteTargetHandle, bool, bool> RunStockPaste { get; init; } = StockPaste.Run;
+    /// <summary>Tests: Windows' own paste (owner window, target, move, expected clipboard sequence). Production: <see cref="StockPaste.Run"/>.</summary>
+    internal Func<nint, PasteTargetHandle, bool, uint, bool> RunStockPaste { get; init; } = StockPaste.Run;
 
     /// <summary>
     /// True when the clipboard should be emptied after a hand-off: a move that the window reported as Completed and
@@ -234,7 +236,7 @@ internal sealed class PasteCoordinator : IDisposable
             CouldNotPaste();
             return why + ", clipboard changed since the key press, notice";
         }
-        if (RunStockPaste(owner, target, move)) return why + ", Windows' paste ran";
+        if (RunStockPaste(owner, target, move, snapshot.Sequence)) return why + ", Windows' paste ran";
         CouldNotPaste();
         return why + ", Windows' paste could not run, notice";
     }

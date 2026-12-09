@@ -34,13 +34,15 @@ internal static unsafe class StockPaste
 
     /// <summary>
     /// True when Windows ran the paste (the user may still have skipped or cancelled items in Windows' own dialogs).
+    /// <paramref name="expectedSequence"/> is the clipboard sequence number of the copy the user meant: if the clipboard
+    /// has changed by the time its data has been read, nothing is pasted (false).
     /// False when it could not: the clipboard is busy or holds no files, the target is gone, or the operation failed.
     /// </summary>
-    public static bool Run(nint ownerWindow, PasteTargetHandle target, bool move)
+    public static bool Run(nint ownerWindow, PasteTargetHandle target, bool move, uint expectedSequence)
     {
         try
         {
-            return RunCore(ownerWindow, target, move);
+            return RunCore(ownerWindow, target, move, expectedSequence);
         }
         catch (Exception)
         {
@@ -109,7 +111,7 @@ internal static unsafe class StockPaste
         return list.IndexOf((ReadOnlySpan<byte>)[0, 0]) >= 0;
     }
 
-    private static bool RunCore(nint ownerWindow, PasteTargetHandle target, bool move)
+    private static bool RunCore(nint ownerWindow, PasteTargetHandle target, bool move, uint expectedSequence)
     {
         if (target is null || target.Pidl == 0) return false;
 
@@ -129,8 +131,11 @@ internal static unsafe class StockPaste
                 // items). Other apps often put only a file list (CF_HDROP) on the clipboard: build the items from that.
                 Guid iidItems = IShellItemArray.IID_Guid;
                 if (PInvoke.SHCreateShellItemArrayFromDataObject(data, &iidItems, (void**)&items).Failed) items = null;
-                if (items == null) items = ItemsFromFileList(data);
+                if (items == null) items = ItemsFromFileList(data, expectedSequence);
                 if (items == null || watchdog.Expired) return false;
+
+                // The data is in hand: if the user copied something else since the key press, it is not theirs to paste.
+                if (PInvoke.GetClipboardSequenceNumber() != expectedSequence) return false;
 
                 uint count = 0;
                 items->GetCount(&count);
@@ -214,7 +219,7 @@ internal static unsafe class StockPaste
     /// before any is handed to the shell's parser (<c>SHParseDisplayName</c>). All or nothing: one bad entry, too many
     /// entries or too long a wait refuses the whole list.
     /// </summary>
-    private static IShellItemArray* ItemsFromFileList(IDataObject* data)
+    private static IShellItemArray* ItemsFromFileList(IDataObject* data, uint expectedSequence)
     {
         var format = new FORMATETC { cfFormat = CfHdrop, ptd = null, dwAspect = AspectContent, lindex = -1, tymed = TymedHGlobal };
         STGMEDIUM medium = default;
@@ -226,6 +231,7 @@ internal static unsafe class StockPaste
             if (data->QueryGetData(&format).Failed) return null;
             data->GetData(&format, &medium);
             haveMedium = true;
+            if (PInvoke.GetClipboardSequenceNumber() != expectedSequence) return null; // copied again: stop before parsing anything
 
             // The other process chooses what it hands back: only a memory block can be a file list.
             if ((uint)medium.tymed != TymedHGlobal) return null;
