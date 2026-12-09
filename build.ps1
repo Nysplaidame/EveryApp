@@ -164,6 +164,9 @@ try {
         Invoke-Step 'format check' { dotnet format $solution --verify-no-changes --no-restore }
         Invoke-Step 'build' { dotnet build $solution -c $Configuration --no-restore }
 
+        # The tray helper is Native AOT: publishing it proves it stays AOT-safe. Any trim/AOT warning fails the build (warnings are errors).
+        Invoke-Step 'publish Ferry.Helper (Native AOT)' { dotnet publish (Join-Path $root 'src/Ferry.Helper') -c $Configuration -r win-x64 --self-contained --no-restore -warnaserror }
+
         if (-not $SkipTests) {
             $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
             $elevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
