@@ -44,3 +44,20 @@ Options for `copy`:
 Exit codes: 0 success, 1 problems, 2 blocked, 3 cancelled, 4 invalid arguments, 10 internal error.
 
 `bench.ps1` compares Ferry's speed with FastCopy on your drives (copy `bench.example.json` to `bench.local.json` first). `soak.ps1` runs copy, verify and move in a loop for hours, with random stalls and crashes, and reports whether anything leaked or failed. Give it `-MoveRoot <folder>` (another volume if you can) so the move step really copies; without it the move is only a rename. Both need real drives and are not part of `build.ps1`.
+
+## Try the Ctrl+V helper (preview)
+
+A small tray program that takes over Ctrl+V (and Shift+Insert) in File Explorer and pastes with a Ferry copy window instead of Windows' own copy box. It is an early preview: start with test files only. `docs/manual-tests/2026-12-08-ferry-ctrl-v-slice.md` is the hand test.
+
+```powershell
+scripts\Publish-Slice.ps1                  # builds Ferry.App and Ferry.Helper into artifacts\slice\
+artifacts\slice\Ferry.Helper.exe           # starts the helper; a Ferry icon appears in the tray
+```
+
+Right-click the tray icon:
+
+- **Catch Ctrl+V in File Explorer**: tick to let Ferry paste, untick to let Windows paste as usual.
+- **Start with Windows**: starts the helper when you sign in.
+- **Exit**: stops the helper. Ctrl+V is back to normal at once.
+
+If Ferry can't take a paste, Windows pastes as usual. The helper never runs as administrator: it refuses to start if you use "Run as administrator", and so does the publish script. Its log is in `%LOCALAPPDATA%\EveryApp\Ferry\logs` and holds no file names.
