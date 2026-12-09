@@ -70,6 +70,48 @@ public class HandoffChannelTests
     }
 
     [Fact]
+    public void Read_job_with_a_limit_times_out_when_nothing_is_sent()
+    {
+        var (helperOut, appIn) = Pipe(PipeDirection.Out);
+        var (helperIn, appOut) = Pipe(PipeDirection.In);
+        using var all = new Disposables(helperOut, appIn, helperIn, appOut);
+        var ch = new HandoffChannel(appIn, appOut);
+
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Throws<TimeoutException>(() => ch.ReadJob(TimeSpan.FromMilliseconds(200)));
+
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void Read_job_with_a_limit_times_out_on_a_half_sent_job()
+    {
+        var (helperOut, appIn) = Pipe(PipeDirection.Out);
+        var (helperIn, appOut) = Pipe(PipeDirection.In);
+        using var all = new Disposables(helperOut, appIn, helperIn, appOut);
+        var ch = new HandoffChannel(appIn, appOut);
+
+        helperOut.Write([0x10, 0x00]);
+        helperOut.Flush();
+
+        Assert.Throws<TimeoutException>(() => ch.ReadJob(TimeSpan.FromMilliseconds(200)));
+    }
+
+    [Fact]
+    public void Read_job_with_a_limit_returns_a_job_that_arrives_in_time()
+    {
+        var (helperOut, appIn) = Pipe(PipeDirection.Out);
+        var (helperIn, appOut) = Pipe(PipeDirection.In);
+        using var all = new Disposables(helperOut, appIn, helperIn, appOut);
+        var ch = new HandoffChannel(appIn, appOut);
+        var job = new HandoffJob(HandoffCodec.CurrentVersion, Guid.NewGuid(), HandoffMode.Copy, [@"C:\a\f.txt"], @"C:\b");
+
+        HandoffCodec.WriteJob(helperOut, job);
+
+        Assert.Equal(job.JobId, ch.ReadJob(TimeSpan.FromSeconds(10)).JobId);
+    }
+
+    [Fact]
     public void Completed_after_helper_is_gone_does_not_throw()
     {
         var (helperOut, appIn) = Pipe(PipeDirection.Out);

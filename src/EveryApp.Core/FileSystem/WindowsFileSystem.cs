@@ -539,7 +539,7 @@ public sealed partial class WindowsFileSystem(AlignedBufferPool? pool = null) : 
 
     private static SafeFileHandle OpenQuery(string longForm, uint access, bool openReparsePoint = false)
     {
-        var flags = FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_BACKUP_SEMANTICS;
+        var flags = FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_BACKUP_SEMANTICS | QosFlags;
         if (openReparsePoint)
         {
             flags |= FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT;

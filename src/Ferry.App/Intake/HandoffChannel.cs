@@ -8,6 +8,28 @@ public sealed class HandoffChannel(Stream fromHelper, Stream toHelper) : IDispos
 {
     public HandoffJob ReadJob() => HandoffCodec.ReadJob(fromHelper);
 
+    /// <summary>
+    /// Reads the job on a pool thread and waits at most <paramref name="limit"/>. A parent that never sends a whole job gets a
+    /// <see cref="TimeoutException"/>; the abandoned read ends when the process exits (do not dispose the pipe while it is stuck).
+    /// </summary>
+    public HandoffJob ReadJob(TimeSpan limit)
+    {
+        Task<HandoffJob> read = Task.Run(() => HandoffCodec.ReadJob(fromHelper));
+        try
+        {
+            if (!read.Wait(limit))
+            {
+                throw new TimeoutException("No complete job arrived in time.");
+            }
+        }
+        catch (AggregateException ex) when (ex.InnerExceptions.Count == 1)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw();
+        }
+
+        return read.Result;
+    }
+
     public void SendReady() => Send(new HandoffReply(HandoffReplyKind.Ready));
 
     public void SendRefused(string reason)

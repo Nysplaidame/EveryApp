@@ -21,6 +21,7 @@ public partial class App : Application
     private const int ExitElevated = 3;
     private const int ExitRefused = 4;
     private const int ExitUnexpected = 10;
+    private static readonly TimeSpan JobReadLimit = TimeSpan.FromSeconds(10);
 
     private ILogger? _log;
 
@@ -43,6 +44,13 @@ public partial class App : Application
             return;
         }
 
+        // The pipe ends must not pass to anything this window starts (the "open folder" button starts explorer.exe, which inherits them).
+        if (!HandleInheritance.TryClear(args.HandoffIn) || !HandleInheritance.TryClear(args.HandoffOut))
+        {
+            Shutdown(ExitBadStart);
+            return;
+        }
+
         HandoffChannel? channel = null;
         HandoffJob job;
         try
@@ -50,7 +58,13 @@ public partial class App : Application
             channel = new HandoffChannel(
                 new AnonymousPipeClientStream(PipeDirection.In, args.HandoffIn),
                 new AnonymousPipeClientStream(PipeDirection.Out, args.HandoffOut));
-            job = channel.ReadJob();
+            job = channel.ReadJob(JobReadLimit);
+        }
+        catch (TimeoutException)
+        {
+            // No complete job in time: show nothing and reply nothing (the helper falls back by itself). The stuck read ends with the process.
+            Shutdown(ExitBadStart);
+            return;
         }
         catch (Exception ex) when (ex is HandoffException or IOException or ArgumentException or EndOfStreamException or UnauthorizedAccessException)
         {

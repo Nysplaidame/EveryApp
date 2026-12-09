@@ -16,6 +16,9 @@ namespace EveryApp.Core.FileSystem;
 /// <summary>Handle-based safety checks: final paths, verified deletes, volume identity, filtered permissions and data streams.</summary>
 public sealed partial class WindowsFileSystem
 {
+    /// <summary>On every open (as .NET's FileStream does): a pipe server behind a path can only identify the caller, never act as it.</summary>
+    private const FILE_FLAGS_AND_ATTRIBUTES QosFlags = FILE_FLAGS_AND_ATTRIBUTES.SECURITY_SQOS_PRESENT | FILE_FLAGS_AND_ATTRIBUTES.SECURITY_IDENTIFICATION;
+
     private const uint DeleteAccess = 0x00010000;
     private const uint ReadControl = 0x00020000;
     private const uint WriteDac = 0x00040000;
@@ -207,7 +210,7 @@ public sealed partial class WindowsFileSystem
     /// <summary>A part file: CREATE_NEW, read, write and delete access, no sharing, overlapped (for RandomAccess), optionally unbuffered.</summary>
     private static SafeFileHandle CreatePartHandle(string longForm, bool unbuffered)
     {
-        var flags = FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OVERLAPPED;
+        var flags = FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OVERLAPPED | QosFlags;
         if (unbuffered)
         {
             flags |= FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_NO_BUFFERING; // no write-through (slower, benchmarked in task 16): the copier flushes before the rename, or journals the file to recheck on resume
@@ -227,7 +230,7 @@ public sealed partial class WindowsFileSystem
     /// <summary>Opens an existing part file for writing: never truncates, never follows a link, shares nothing, carries delete access.</summary>
     private static SafeFileHandle OpenExistingPartHandle(string longForm, bool unbuffered)
     {
-        var flags = FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OVERLAPPED | FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT;
+        var flags = FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OVERLAPPED | FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT | QosFlags;
         if (unbuffered)
         {
             flags |= FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_NO_BUFFERING; // no write-through (slower, benchmarked in task 16): the copier flushes before the rename, or journals the file to recheck on resume

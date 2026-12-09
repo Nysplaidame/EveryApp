@@ -55,7 +55,7 @@ public static class JobRunner
                 CancellationToken.None).ConfigureAwait(true);
 
             ApplyLatest(latest, view);
-            Log(log, job.JobId, result);
+            LogResult(log, job.JobId, result);
             view.Finish(result);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -86,7 +86,11 @@ public static class JobRunner
         }
     }
 
-    private static void Log(ILogger? log, Guid jobId, CopyResult result)
+    /// <summary>
+    /// Writes how the job ended. Never a path or a message that may hold one (spec section 14: logs are scrubbed of personal paths);
+    /// only the kind of each problem and counts.
+    /// </summary>
+    public static void LogResult(ILogger? log, Guid jobId, CopyResult result)
     {
         if (log is null)
         {
@@ -95,12 +99,12 @@ public static class JobRunner
 
         foreach (var issue in result.PreflightIssues)
         {
-            log.Warning("Paste job {JobId}: {Path}: {Message}", jobId, issue.Path, issue.Message);
+            log.Warning("Paste job {JobId}: a pre-flight check failed: {Code}", jobId, issue.Code);
         }
 
         foreach (var problem in result.Problems)
         {
-            log.Warning("Paste job {JobId}: {Path}: {Message}", jobId, problem.Path, problem.Message);
+            log.Warning("Paste job {JobId}: an item failed: {Kind}", jobId, problem.Kind);
         }
 
         if (result.MoreProblems > 0)

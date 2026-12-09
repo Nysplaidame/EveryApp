@@ -71,6 +71,12 @@ public static class JobIntake
             {
                 return false;
             }
+
+            // \\anyserver\pipe\x and \\anyserver\mailslot\x reach named pipes and mailslots, not files.
+            if (parts[1].Equals("pipe", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("mailslot", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
         }
         else if (!(path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'))
         {
