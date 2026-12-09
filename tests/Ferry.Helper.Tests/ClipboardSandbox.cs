@@ -5,6 +5,16 @@ using System.Text.Json;
 namespace Ferry.Helper.Tests;
 
 /// <summary>
+/// Test classes that use the real clipboard join this collection, so they never run at the same time and overwrite
+/// each other's clipboard mid-test.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class SharedClipboard
+{
+    public const string Name = "Real clipboard";
+}
+
+/// <summary>
 /// Lets a Machine test put things on the real clipboard and then puts the owner's clipboard back.
 /// It saves the file list, the text and the copy/move effect up front and restores them on Dispose, best effort.
 /// Other formats (pictures and so on) are not saved. Uses Windows PowerShell so the tests need no native code.

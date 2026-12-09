@@ -3,6 +3,7 @@ using Ferry.Helper.Paste;
 
 namespace Ferry.Helper.Tests;
 
+[Collection(SharedClipboard.Name)]
 public class ClipboardWatcherTests
 {
     private static ClipboardSnapshot? WaitFor(ClipboardWatcher watcher, Func<ClipboardSnapshot, bool> done)
