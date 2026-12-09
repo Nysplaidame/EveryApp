@@ -196,6 +196,7 @@ Each row is a binding requirement from spec section 14, to be expanded into full
 | M2: squatting on the `Local\` single-instance mutex stops the helper starting. | Only a process in the same session can do it, and stock Windows paste still works. |
 | M2: high process IDs. The shell-browser server check reads a 16-bit PID word from the COM object reference. When Explorer's process ID is 0xFFFF or higher, any server whose process ID is also that high matches. | `CoDecodeProxy`, which gives the full ID, returns access denied without a developer licence, so it cannot be used. Exploiting this needs a hostile same-session process that registers a fake shell window. The worst outcome is a paste of the user's own clipboard files into a folder that process picks, still through Ferry's normal checks (hand-off checks, engine rules, Windows' own conflict handling). Below 0xFFFF the check is exact. |
 | M2: the copy window shows failed paths on screen (up to 100, then a count). | It never writes them to its log. They belong to the user who started the copy and are shown only in that user's window. |
+| M2: the window reads a hand-off job in full before it checks the counts and version, so a job at the 16 MiB frame limit can briefly use roughly ten times that in memory. | Only a process running as the same user can send it (the pipe is private to the helper and window). The frame size cap bounds the memory, it is freed straight away, and the window simply refuses the job. |
 
 ## Before shipping
 
