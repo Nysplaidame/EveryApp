@@ -13,13 +13,20 @@ internal static class ForegroundProbe
 {
     private const int MaxParentSteps = 32;
 
-    public static void Fill(ref KeyFacts facts, ExplorerProcessCache cache) => Fill(ref facts, cache, out _);
+    public static void Fill(ref KeyFacts facts, ExplorerProcessCache cache) => Fill(ref facts, cache, out _, out _);
 
-    /// <summary>Fills the window facts. <paramref name="activeTab"/> is the <c>ShellTabWindowClass</c> window holding the focus, or 0.</summary>
-    public static unsafe void Fill(ref KeyFacts facts, ExplorerProcessCache cache, out nint activeTab)
+    public static void Fill(ref KeyFacts facts, ExplorerProcessCache cache, out nint activeTab) => Fill(ref facts, cache, out activeTab, out _);
+
+    /// <summary>
+    /// Fills the window facts. <paramref name="activeTab"/> is the <c>ShellTabWindowClass</c> window holding the focus, or 0.
+    /// <paramref name="foreground"/> is the foreground window these facts describe. Use it, not a second
+    /// <c>GetForegroundWindow</c> call: the foreground can change between two calls, and the tab and window must match.
+    /// </summary>
+    public static unsafe void Fill(ref KeyFacts facts, ExplorerProcessCache cache, out nint activeTab, out nint foreground)
     {
         activeTab = 0;
         HWND fg = PInvoke.GetForegroundWindow();
+        foreground = (nint)fg.Value;
         Span<char> name = stackalloc char[64];
 
         ForegroundKind kind = KindOf(ClassOf(fg, name));

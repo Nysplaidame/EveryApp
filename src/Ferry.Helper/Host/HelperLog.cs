@@ -41,6 +41,9 @@ internal sealed class HelperLog : IDisposable
     /// <summary>Starts the log and deletes files older than 7 days. Never throws: a log that cannot write just drops lines.</summary>
     public static HelperLog Start() => new(DefaultDirectory);
 
+    /// <summary>Tests: a log that writes into <paramref name="directory"/>.</summary>
+    internal static HelperLog StartIn(string directory) => new(directory);
+
     /// <summary>Queues one line. Thread-safe; returns at once.</summary>
     public void Info(string message) => Enqueue("INF", message);
 

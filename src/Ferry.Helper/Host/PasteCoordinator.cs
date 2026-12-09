@@ -48,7 +48,7 @@ internal sealed class PasteCoordinator : IDisposable
 
     private readonly PasteQueue _queue;
     private readonly PasteSwitches _switches;
-    private readonly JobLauncher _launcher;
+    private readonly Func<HandoffJob, LaunchResult> _launch;
     private readonly Action _showNotice;
     private readonly HelperLog _log;
     private readonly Thread _thread;
@@ -58,10 +58,16 @@ internal sealed class PasteCoordinator : IDisposable
 
     /// <param name="showNotice">Shows the "couldn't paste" notice. Must be safe to call from this worker thread.</param>
     public PasteCoordinator(PasteQueue queue, PasteSwitches switches, JobLauncher launcher, Action showNotice, HelperLog log)
+        : this(queue, switches, launcher.Launch, showNotice, log)
+    {
+    }
+
+    /// <summary>Tests: the launch step can be replaced. The other steps are the init properties below.</summary>
+    internal PasteCoordinator(PasteQueue queue, PasteSwitches switches, Func<HandoffJob, LaunchResult> launch, Action showNotice, HelperLog log)
     {
         _queue = queue;
         _switches = switches;
-        _launcher = launcher;
+        _launch = launch;
         _showNotice = showNotice;
         _log = log;
         _thread = new Thread(Run) { IsBackground = true, Name = "Ferry paste worker" };
@@ -72,6 +78,18 @@ internal sealed class PasteCoordinator : IDisposable
             throw new InvalidOperationException("The paste worker could not start.");
         }
     }
+
+    /// <summary>Tests: finds the paste target for a request. Production: the shell lookup.</summary>
+    internal Func<PasteRequest, PasteTargetHandle?> FindTarget { get; init; } = DefaultFindTarget;
+
+    /// <summary>Tests: the clipboard's current sequence number. Production: the real one.</summary>
+    internal Func<uint> ClipboardSequence { get; init; } = PInvoke.GetClipboardSequenceNumber;
+
+    /// <summary>Presses thrown away because an earlier one failed. Tests read it.</summary>
+    internal int DiscardedPresses { get; private set; }
+
+    /// <summary>Tests: Windows' own paste (owner window, target, move). Production: <see cref="StockPaste.Run"/>.</summary>
+    internal Func<nint, PasteTargetHandle, bool, bool> RunStockPaste { get; init; } = StockPaste.Run;
 
     /// <summary>
     /// True when the clipboard should be emptied after a hand-off: a move that the window reported as Completed and
@@ -134,7 +152,13 @@ internal sealed class PasteCoordinator : IDisposable
         }
     }
 
-    private void Drain()
+    private static PasteTargetHandle? DefaultFindTarget(PasteRequest request) =>
+        request.Kind == ForegroundKind.Desktop
+            ? TargetLookup.ForDesktop()
+            : TargetLookup.ForExplorer(request.Foreground, request.ActiveTab);
+
+    /// <summary>Handles every queued request. Runs on the worker; internal so tests can call it directly.</summary>
+    internal void Drain()
     {
         while (_queue.TryDequeue(out PasteRequest request))
         {
@@ -161,9 +185,7 @@ internal sealed class PasteCoordinator : IDisposable
 
         try
         {
-            using PasteTargetHandle? target = request.Kind == ForegroundKind.Desktop
-                ? TargetLookup.ForDesktop()
-                : TargetLookup.ForExplorer(request.Foreground, request.ActiveTab);
+            using PasteTargetHandle? target = FindTarget(request);
 
             if (snapshot is null || target is null || target.Pidl == 0)
             {
@@ -172,12 +194,12 @@ internal sealed class PasteCoordinator : IDisposable
             }
             else if (target.FileSystemPath is null)
             {
-                decision = StockPasteOrNotice(request.Foreground, target, move, "not a file-system folder");
+                decision = StockPasteOrNotice(request.Foreground, target, snapshot, move, "not a file-system folder");
             }
             else
             {
                 var job = new HandoffJob(HandoffCodec.CurrentVersion, Guid.NewGuid(), move ? HandoffMode.Move : HandoffMode.Copy, snapshot.Paths, target.FileSystemPath);
-                LaunchResult result = _launcher.Launch(job);
+                LaunchResult result = _launch(job);
                 if (result.Outcome == LaunchOutcome.Committed)
                 {
                     committed = true;
@@ -186,7 +208,7 @@ internal sealed class PasteCoordinator : IDisposable
                 }
                 else
                 {
-                    decision = StockPasteOrNotice(request.Foreground, target, move, "copy window fell back (" + ReasonForLog(result.Reason) + ")");
+                    decision = StockPasteOrNotice(request.Foreground, target, snapshot, move, "copy window fell back (" + ReasonForLog(result.Reason) + ")");
                 }
             }
         }
@@ -203,9 +225,16 @@ internal sealed class PasteCoordinator : IDisposable
             $"paste: {decision}; {mode}, {items} item(s); hook {Us(request.HookTicks)} us, queue wait {Ms(dequeued - request.QueuedAt)} ms, worker {Ms(done - dequeued)} ms, key to decision {Ms(done - request.QueuedAt + request.HookTicks)} ms"));
     }
 
-    private string StockPasteOrNotice(nint owner, PasteTargetHandle target, bool move, string why)
+    private string StockPasteOrNotice(nint owner, PasteTargetHandle target, ClipboardSnapshot snapshot, bool move, string why)
     {
-        if (StockPaste.Run(owner, target, move)) return why + ", Windows' paste ran";
+        // Windows' paste reads the live clipboard. If it changed since the key was swallowed, it would paste or move
+        // files the user did not ask for with this press: don't.
+        if (ClipboardSequence() != snapshot.Sequence)
+        {
+            CouldNotPaste();
+            return why + ", clipboard changed since the key press, notice";
+        }
+        if (RunStockPaste(owner, target, move)) return why + ", Windows' paste ran";
         CouldNotPaste();
         return why + ", Windows' paste could not run, notice";
     }
@@ -220,6 +249,15 @@ internal sealed class PasteCoordinator : IDisposable
         catch (Exception ex)
         {
             _log.Error("notice could not be shown", ex);
+        }
+
+        // The user was told to press Ctrl+V again, and will. Presses already queued behind this one must not run too.
+        int discarded = 0;
+        while (_queue.TryDequeue(out _)) discarded++;
+        if (discarded > 0)
+        {
+            DiscardedPresses += discarded;
+            _log.Info(string.Create(CultureInfo.InvariantCulture, $"paste: {discarded} queued press(es) discarded after a failure"));
         }
     }
 

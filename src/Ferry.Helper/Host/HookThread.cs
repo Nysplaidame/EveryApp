@@ -229,11 +229,12 @@ internal sealed unsafe class HookThread : IDisposable
             DropEffect: snapshot?.DropEffect);
 
         nint activeTab = 0;
+        nint foreground = 0;
         bool shouldSwallow = false;
         bool wouldSwallowWithoutBypass = false;
         if (!isUp && facts.CatchingOn && PasteRules.IsPasteChord(in facts))
         {
-            ForegroundProbe.Fill(ref facts, _explorer, out activeTab);
+            ForegroundProbe.Fill(ref facts, _explorer, out activeTab, out foreground);
             shouldSwallow = PasteRules.ShouldSwallow(in facts);
             wouldSwallowWithoutBypass = bypass && PasteRules.ShouldSwallow(facts with { BypassOnce = false });
         }
@@ -246,17 +247,28 @@ internal sealed unsafe class HookThread : IDisposable
         switch (action)
         {
             case KeyAction.SwallowNewPaste:
-                var request = new PasteRequest
+                // The tracker has now recorded this key-down as swallowed, so its key-up will be swallowed too. This
+                // down must therefore be swallowed whatever happens below, or the target app would get a V up with
+                // no V down. Nothing here is expected to throw; the catch is so that nothing can break that pairing
+                // (a lost request is only a missed paste: the user presses Ctrl+V again).
+                try
                 {
-                    Foreground = (nint)PInvoke.GetForegroundWindow().Value,
-                    ActiveTab = activeTab,
-                    Kind = facts.Foreground,
-                    Snapshot = snapshot,
-                    QueuedAt = Stopwatch.GetTimestamp(),
-                };
-                request.HookTicks = request.QueuedAt - started;
-                _queue.TryEnqueue(in request); // full: swallowed anyway, and the worker shows the notice
-                _worker.Wake();
+                    var request = new PasteRequest
+                    {
+                        Foreground = foreground,
+                        ActiveTab = activeTab,
+                        Kind = facts.Foreground,
+                        Snapshot = snapshot,
+                        QueuedAt = Stopwatch.GetTimestamp(),
+                    };
+                    request.HookTicks = request.QueuedAt - started;
+                    _queue.TryEnqueue(in request); // full: swallowed anyway, and the worker shows the notice
+                    _worker.Wake();
+                }
+                catch (Exception)
+                {
+                    // Deliberately empty: see above. Not logged, to keep the hook callback free of allocation.
+                }
                 return true;
             case KeyAction.SwallowRepeatOrUp:
                 return true;

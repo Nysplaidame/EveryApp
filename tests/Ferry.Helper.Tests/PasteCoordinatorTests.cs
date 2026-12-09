@@ -1,5 +1,7 @@
 using Ferry.Handoff;
 using Ferry.Helper.Host;
+using Ferry.Helper.Jobs;
+using Ferry.Helper.Paste;
 
 namespace Ferry.Helper.Tests;
 
@@ -31,5 +33,130 @@ public class PasteCoordinatorTests
         // Complete=true on a reply that is not Completed means nothing.
         var notCompleted = new HandoffReply(HandoffReplyKind.Go, Complete: true);
         Assert.False(PasteCoordinator.ShouldEmptyClipboard(move: true, notCompleted, 7, 7));
+    }
+
+    private const string ThisPcName = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"; // a virtual folder: no file-system path
+
+    private sealed class Rig : IDisposable
+    {
+        private readonly string _logDirectory = Path.Combine(Path.GetTempPath(), "ferry-helper-test-" + Guid.NewGuid().ToString("N"));
+        private readonly HelperLog _log;
+        public PasteQueue Queue { get; } = new();
+        public PasteSwitches Switches { get; } = new();
+        public PasteCoordinator Coordinator { get; }
+        public uint CurrentSequence { get; set; } = 5;
+        public int StockCalls;
+        public int LaunchCalls;
+        public int Notices;
+        public bool StockResult = true;
+        public Func<LaunchResult> LaunchResult { get; set; } = () => new LaunchResult(LaunchOutcome.FallBack, "the copy window could not be started", Task.FromResult<HandoffReply?>(null));
+        public string? TargetName { get; set; } = ThisPcName;
+
+        public Rig()
+        {
+            _log = HelperLog.StartIn(_logDirectory);
+            Coordinator = new PasteCoordinator(
+                Queue,
+                Switches,
+                _ => { Interlocked.Increment(ref LaunchCalls); return LaunchResult(); },
+                () => Interlocked.Increment(ref Notices),
+                _log)
+            {
+                FindTarget = _ => TargetName is null ? PasteTargetHandle.Nothing() : PasteTargetHandle.FromParsingName(TargetName),
+                ClipboardSequence = () => CurrentSequence,
+                RunStockPaste = (_, _, _) => { Interlocked.Increment(ref StockCalls); return StockResult; },
+            };
+        }
+
+        public void Press(uint snapshotSequence)
+        {
+            var snapshot = new ClipboardSnapshot(snapshotSequence, [Path.Combine(Path.GetTempPath(), "a.txt")], 1);
+            Queue.TryEnqueue(new PasteRequest { Kind = ForegroundKind.ExplorerWindow, Snapshot = snapshot });
+        }
+
+        public void Dispose()
+        {
+            Coordinator.Dispose();
+            _log.Dispose();
+            try { Directory.Delete(_logDirectory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public void Windows_paste_runs_when_the_clipboard_is_unchanged()
+    {
+        using var rig = new Rig();
+        rig.Press(snapshotSequence: 5);
+        rig.Coordinator.Drain();
+
+        Assert.Equal(1, rig.StockCalls);
+        Assert.Equal(0, rig.Notices);
+    }
+
+    [Fact]
+    public void Windows_paste_is_not_run_when_the_clipboard_changed_after_the_key_was_swallowed()
+    {
+        using var rig = new Rig();
+        rig.Press(snapshotSequence: 5);
+        rig.CurrentSequence = 6; // the user copied something else while the worker was busy
+        rig.Coordinator.Drain();
+
+        Assert.Equal(0, rig.StockCalls);
+        Assert.Equal(1, rig.Notices);
+        Assert.True(rig.Switches.BypassActive(Environment.TickCount));
+    }
+
+    [Fact]
+    public void Windows_paste_after_a_copy_window_fallback_is_not_run_when_the_clipboard_changed()
+    {
+        using var rig = new Rig { TargetName = Path.GetTempPath() };
+        rig.Press(snapshotSequence: 5);
+        rig.CurrentSequence = 9;
+        rig.Coordinator.Drain();
+
+        Assert.Equal(1, rig.LaunchCalls); // the job carries its own paths: the launch is unaffected
+        Assert.Equal(0, rig.StockCalls);
+        Assert.Equal(1, rig.Notices);
+    }
+
+    [Fact]
+    public void Presses_queued_behind_a_failed_one_are_discarded()
+    {
+        using var rig = new Rig { StockResult = false };
+        rig.Press(5);
+        rig.Press(5);
+        rig.Press(5);
+        rig.Coordinator.Drain();
+
+        Assert.Equal(1, rig.StockCalls); // only the first press ran
+        Assert.Equal(1, rig.Notices);
+        Assert.Equal(2, rig.Coordinator.DiscardedPresses);
+        Assert.False(rig.Queue.TryDequeue(out _));
+    }
+
+    [Fact]
+    public void Presses_queued_behind_a_clipboard_change_failure_are_discarded()
+    {
+        using var rig = new Rig();
+        rig.Press(5);
+        rig.Press(6);
+        rig.CurrentSequence = 7;
+        rig.Coordinator.Drain();
+
+        Assert.Equal(0, rig.StockCalls);
+        Assert.Equal(1, rig.Notices);
+        Assert.Equal(1, rig.Coordinator.DiscardedPresses);
+    }
+
+    [Fact]
+    public void Presses_are_all_handled_when_none_fail()
+    {
+        using var rig = new Rig();
+        rig.Press(5);
+        rig.Press(5);
+        rig.Coordinator.Drain();
+
+        Assert.Equal(2, rig.StockCalls);
+        Assert.Equal(0, rig.Coordinator.DiscardedPresses);
     }
 }
