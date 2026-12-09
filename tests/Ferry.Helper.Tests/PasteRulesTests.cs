@@ -72,4 +72,12 @@ public class PasteRulesTests
     [Fact]
     public void Plain_v_is_not_a_paste_chord() =>
         Assert.False(PasteRules.IsPasteChord(CtrlV() with { Ctrl = false }));
+
+    [Fact]
+    public void Copy_and_link_effect_is_allowed() =>
+        Assert.True(PasteRules.ShouldSwallow(CtrlV() with { DropEffect = 3 }));
+
+    [Fact]
+    public void Ctrl_insert_is_not_a_paste_chord() =>
+        Assert.False(PasteRules.IsPasteChord(CtrlV() with { VirtualKey = VkInsert }));
 }
