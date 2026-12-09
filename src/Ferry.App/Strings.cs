@@ -56,6 +56,8 @@ internal static class Strings
 
     public static string ConflictOthersKeepCopying => Get(nameof(ConflictOthersKeepCopying));
 
+    public static string ConflictOthersKeepMoving => Get(nameof(ConflictOthersKeepMoving));
+
     public static string TitleCopyingMany => Get(nameof(TitleCopyingMany));
 
     public static string TitleCopyingOne => Get(nameof(TitleCopyingOne));
@@ -191,6 +193,8 @@ internal static class Strings
     public static string TipResume => Get(nameof(TipResume));
 
     public static string TipCancel => Get(nameof(TipCancel));
+
+    public static string TipCancelMove => Get(nameof(TipCancelMove));
 
     public static string TipSource => Get(nameof(TipSource));
 

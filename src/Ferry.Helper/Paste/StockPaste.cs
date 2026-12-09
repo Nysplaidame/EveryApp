@@ -54,6 +54,10 @@ internal static unsafe class StockPaste
     /// network path (<c>\\server\share...</c>), as Explorer's own copies hold. Device and namespace forms
     /// (<c>\\?\</c>, <c>\\.\</c>, <c>\??\</c>, <c>::{...}</c>, <c>shell:</c>, GLOBALROOT), forward slashes and
     /// alternate data streams are refused.
+    /// <para>Deliberately looser than the window's <c>JobIntake.TryNormalize</c>: this only vets what goes to the shell's own
+    /// parser and copy engine, which has its own rules and matches what Explorer accepts (pipe shares and trailing dots pass).
+    /// The window's check guards Ferry's own engine and is stricter. They guard different consumers and the spec forbids
+    /// sharing code with this AOT helper: do not merge them.</para>
     /// </summary>
     internal static bool IsAcceptableDropPath(string path)
     {

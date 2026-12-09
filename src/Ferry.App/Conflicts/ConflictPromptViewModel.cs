@@ -21,19 +21,22 @@ public sealed class ConflictPromptViewModel : INotifyPropertyChanged
 
     private readonly ConflictPromptQueue _queue;
     private readonly Func<long> _now;
+    private readonly bool _isMove;
     private bool _applyToAll;
     private ConflictPrompt? _shown;
     private long _shownAt;
 
-    public ConflictPromptViewModel(ConflictPromptQueue queue)
-        : this(queue, () => Environment.TickCount64)
+    public ConflictPromptViewModel(ConflictPromptQueue queue, bool isMove = false)
+        : this(queue, () => Environment.TickCount64, isMove)
     {
     }
 
     /// <param name="queue">The questions.</param>
     /// <param name="nowMilliseconds">A clock in milliseconds, so tests can move time.</param>
-    public ConflictPromptViewModel(ConflictPromptQueue queue, Func<long> nowMilliseconds)
+    /// <param name="isMove">True for a move, so the wording says "moving" instead of "copying".</param>
+    public ConflictPromptViewModel(ConflictPromptQueue queue, Func<long> nowMilliseconds, bool isMove = false)
     {
+        _isMove = isMove;
         ArgumentNullException.ThrowIfNull(queue);
         ArgumentNullException.ThrowIfNull(nowMilliseconds);
         _queue = queue;
@@ -78,7 +81,7 @@ public sealed class ConflictPromptViewModel : INotifyPropertyChanged
     public bool ExistingIsNewer => Prompt is { } p && p.Existing.LastWriteTimeUtc - p.Incoming.LastWriteTimeUtc > SameAgeWithin;
 
     public string Comparison => Prompt is { } p
-        ? ConflictComparison.Describe(p.Incoming, p.Existing) + " " + Strings.ConflictOthersKeepCopying
+        ? ConflictComparison.Describe(p.Incoming, p.Existing) + " " + (_isMove ? Strings.ConflictOthersKeepMoving : Strings.ConflictOthersKeepCopying)
         : string.Empty;
 
     public bool HasMore => _queue.WaitingCount > 0;

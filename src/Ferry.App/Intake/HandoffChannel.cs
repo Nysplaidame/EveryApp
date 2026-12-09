@@ -6,8 +6,6 @@ namespace Ferry.App.Intake;
 /// <summary>The two inherited pipes to the helper: jobs and go-ahead in, replies out.</summary>
 public sealed class HandoffChannel(Stream fromHelper, Stream toHelper) : IDisposable
 {
-    public HandoffJob ReadJob() => HandoffCodec.ReadJob(fromHelper);
-
     /// <summary>
     /// Reads the job on a pool thread and waits at most <paramref name="limit"/>. A parent that never sends a whole job gets a
     /// <see cref="TimeoutException"/>; the abandoned read ends when the process exits (do not dispose the pipe while it is stuck).

@@ -26,6 +26,19 @@ public class ConflictPromptViewModelTests
             TestContext.Current.CancellationToken);
 
     [Fact]
+    public async Task During_a_move_the_hint_says_moving()
+    {
+        var q = new ConflictPromptQueue(e => "movie_2019 (2).mkv", context: null);
+        var vm = new ConflictPromptViewModel(q, Clock(), isMove: true);
+
+        var a = Ask(q, "movie_2019.mkv").AsTask();
+
+        Assert.EndsWith(" Other files keep moving while you decide.", vm.Comparison, StringComparison.Ordinal);
+        vm.SkipCommand.Execute(null);
+        await a;
+    }
+
+    [Fact]
     public async Task Shows_the_current_question_in_the_design_wording()
     {
         var q = new ConflictPromptQueue(e => "movie_2019 (2).mkv", context: null);

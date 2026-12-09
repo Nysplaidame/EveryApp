@@ -46,7 +46,7 @@ internal static class Program
             watcher = new ClipboardWatcher();
             tray = new TrayIcon(switches, log);
             TrayIcon trayForNotices = tray;
-            var launcher = new JobLauncher(Path.Combine(AppContext.BaseDirectory, "Ferry.App.exe"), TimeSpan.FromSeconds(5));
+            var launcher = JobLauncher.ForFerryApp();
             worker = new PasteCoordinator(queue, switches, launcher, trayForNotices.ShowCouldNotPaste, log);
             hook = new HookThread(watcher, queue, switches, worker, log);
 

@@ -84,6 +84,9 @@
   <data name="ConflictOthersKeepCopying" xml:space="preserve">
     <value>Other files keep copying while you decide.</value>
   </data>
+  <data name="ConflictOthersKeepMoving" xml:space="preserve">
+    <value>Other files keep moving while you decide.</value>
+  </data>
   <!-- Copy window -->
   <data name="TitleCopyingMany" xml:space="preserve">
     <value>Copying {0} files</value>
@@ -290,6 +293,9 @@
   </data>
   <data name="TipCancel" xml:space="preserve">
     <value>Stops the copy. Files already copied stay where they are.</value>
+  </data>
+  <data name="TipCancelMove" xml:space="preserve">
+    <value>Stops the move. Files already moved stay where they are.</value>
   </data>
   <data name="TipSource" xml:space="preserve">
     <value>Opens the folder the files came from.</value>

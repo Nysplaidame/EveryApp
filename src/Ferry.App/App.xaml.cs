@@ -113,11 +113,11 @@ public partial class App : Application
             var mode = job.Mode == HandoffMode.Move ? CopyMode.Move : CopyMode.Copy;
             var pause = new PauseGate();
             using var cancel = new CancellationTokenSource();
-            var view = new CopyJobViewModel(mode, job.Sources, job.Target, pause, cancel, AppPaths.Logs, new ExplorerFolderOpener());
+            var view = new CopyJobViewModel(mode, job.Sources, job.Target, pause, cancel, new ExplorerFolderOpener());
 
             // Made on this (the window's) thread, so its changes are raised here.
             var queue = new ConflictPromptQueue(new WindowsFileSystem());
-            var window = new CopyWindow(view, new ConflictPromptViewModel(queue));
+            var window = new CopyWindow(view, new ConflictPromptViewModel(queue, mode == CopyMode.Move));
             window.Closed += (_, _) => Shutdown(0);
             window.Show(); // shown before Ready, so the helper only lets go of the paste once the window is up
 

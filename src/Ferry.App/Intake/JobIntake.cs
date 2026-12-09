@@ -6,6 +6,9 @@ namespace Ferry.App.Intake;
 /// <summary>
 /// Checks a job from the helper before anything is shown or copied. The helper already checked it, but this
 /// process trusts nothing it is sent: every path must be a plain drive-letter or UNC path, and the paste must make sense.
+/// <para>This validator decides what Ferry's own copy engine may open, so it is deliberately stricter than the helper's
+/// <c>StockPaste.IsAcceptableDropPath</c>, which only vets what is handed to Windows' own copy engine (and matches what
+/// Explorer accepts). The two guard different consumers and the spec forbids sharing code with the AOT helper: do not merge them.</para>
 /// </summary>
 public static class JobIntake
 {
@@ -29,7 +32,8 @@ public static class JobIntake
             sources.Add(full);
         }
 
-        if (sources.All(s => string.Equals(Path.GetDirectoryName(s), target, StringComparison.OrdinalIgnoreCase)))
+        // Any source already in the target refuses the paste: the engine would block the whole job, whereas Windows' paste copes.
+        if (sources.Any(s => string.Equals(Path.GetDirectoryName(s), target, StringComparison.OrdinalIgnoreCase)))
         {
             return new IntakeResult.Refused(Strings.RefusedSameFolder);
         }

@@ -39,7 +39,7 @@ public partial class CopyWindow : Window
 
         Label(PauseButton, "", Strings.ButtonPause, Strings.TipPause);
         Label(ResumeButton, "", Strings.ButtonResume, Strings.TipResume);
-        Label(CancelButton, null, Strings.ButtonCancel, Strings.TipCancel);
+        Label(CancelButton, null, Strings.ButtonCancel, job.CancelTip);
         Label(SourceButton, "", Strings.ButtonSource, Strings.TipSource);
         Label(DestinationButton, "", Strings.ButtonDestination, Strings.TipDestination);
         Label(OpenDestinationButton, null, Strings.ButtonOpenDestination, Strings.TipDestination);

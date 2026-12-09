@@ -134,7 +134,7 @@ public class HandoffChannelTests
         var job = new HandoffJob(HandoffCodec.CurrentVersion, Guid.NewGuid(), HandoffMode.Move, [@"C:\a\f.txt"], @"C:\b");
 
         HandoffCodec.WriteJob(helperOut, job);
-        Assert.Equal(job.Target, ch.ReadJob().Target);
+        Assert.Equal(job.Target, ch.ReadJob(TimeSpan.FromSeconds(10)).Target);
 
         ch.SendReady();
         Assert.Equal(HandoffReplyKind.Ready, HandoffCodec.ReadReply(helperIn).Kind);

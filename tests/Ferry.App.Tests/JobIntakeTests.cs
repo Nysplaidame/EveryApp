@@ -76,11 +76,30 @@ public class JobIntakeTests
     }
 
     [Fact]
-    public void Same_folder_needs_every_source_in_the_target()
+    public void Same_folder_is_refused_when_any_source_is_already_in_the_target()
     {
+        // A selection from search results or a library can mix folders. The engine would block the whole job,
+        // so the helper must fall back to Windows' paste instead.
         var result = JobIntake.Check(Job(@"C:\a", @"C:\a\f.txt", @"C:\z\g.txt"));
 
+        var refused = Assert.IsType<IntakeResult.Refused>(result);
+        Assert.Contains("same folder", refused.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Sources_all_outside_the_target_are_accepted()
+    {
+        var result = JobIntake.Check(Job(@"C:\a", @"C:\y\f.txt", @"C:\z\g.txt"));
+
         Assert.IsType<IntakeResult.Accepted>(result);
+    }
+
+    [Fact]
+    public void Desktop_style_target_is_checked_like_any_other_folder()
+    {
+        var result = JobIntake.Check(Job(@"C:\Users\x\Desktop", @"C:\Users\x\Desktop\f.txt", @"C:\z\g.txt"));
+
+        Assert.IsType<IntakeResult.Refused>(result);
     }
 
     [Fact]

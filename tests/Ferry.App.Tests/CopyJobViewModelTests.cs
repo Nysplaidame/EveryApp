@@ -8,7 +8,6 @@ namespace Ferry.App.Tests;
 
 public sealed class CopyJobViewModelTests : IDisposable
 {
-    private const string LogFolder = @"C:\Logs\Ferry";
 
     private readonly PauseGate _gate = new();
     private readonly CancellationTokenSource _cancel = new();
@@ -17,13 +16,21 @@ public sealed class CopyJobViewModelTests : IDisposable
     public void Dispose() => _cancel.Dispose();
 
     private CopyJobViewModel NewVm(CopyMode mode = CopyMode.Copy, string[]? sources = null, string target = @"\\NAS\backup\Film Archive") =>
-        new(mode, sources ?? [@"E:\Video\Film Archive\a.mkv", @"E:\Video\Film Archive\b.mkv"], target, _gate, _cancel, LogFolder, _opener);
+        new(mode, sources ?? [@"E:\Video\Film Archive\a.mkv", @"E:\Video\Film Archive\b.mkv"], target, _gate, _cancel, _opener);
 
     private static JobProgress Progress(int filesTotal = 1248, string phase = "Copying") =>
         new(141_600_000_000, 228_400_000_000, 773, filesTotal, 182_000_000, TimeSpan.FromMinutes(8), @"sub\movie_2019.mkv", phase);
 
     private static CopyResult Result(int copied, int skipped = 0, int failed = 0, IReadOnlyList<Problem>? problems = null, IReadOnlyList<PreflightIssue>? issues = null) =>
         new(copied, skipped, failed, problems ?? [], issues ?? [], true);
+
+    [Fact]
+    public void Cancel_tip_says_move_for_a_move_and_copy_for_a_copy()
+    {
+        Assert.Contains("copy", NewVm(CopyMode.Copy).CancelTip, StringComparison.Ordinal);
+        Assert.Contains("move", NewVm(CopyMode.Move).CancelTip, StringComparison.Ordinal);
+        Assert.DoesNotContain("copy", NewVm(CopyMode.Move).CancelTip, StringComparison.OrdinalIgnoreCase);
+    }
 
     [Fact]
     public void Formats_progress_like_the_design()

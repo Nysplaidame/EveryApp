@@ -49,7 +49,6 @@ public sealed class CopyJobViewModel : INotifyPropertyChanged
         string target,
         PauseGate pause,
         CancellationTokenSource cancel,
-        string logFolder,
         IFolderOpener opener,
         TimeProvider? time = null)
     {
@@ -58,7 +57,6 @@ public sealed class CopyJobViewModel : INotifyPropertyChanged
         ArgumentException.ThrowIfNullOrEmpty(target);
         ArgumentNullException.ThrowIfNull(pause);
         ArgumentNullException.ThrowIfNull(cancel);
-        ArgumentNullException.ThrowIfNull(logFolder);
         ArgumentNullException.ThrowIfNull(opener);
 
         _mode = mode;
@@ -85,6 +83,9 @@ public sealed class CopyJobViewModel : INotifyPropertyChanged
     public string SourceFolder { get; }
 
     public string FromTo { get; }
+
+    /// <summary>The Cancel button's tooltip: says "move" during a move.</summary>
+    public string CancelTip => _mode == CopyMode.Move ? Strings.TipCancelMove : Strings.TipCancel;
 
     public string Title => State switch
     {
