@@ -146,19 +146,40 @@ public sealed class JobLauncherTests : IDisposable
     [Fact]
     public void Failed_start_closes_both_client_pipe_handles()
     {
-        var seen = new List<nint>();
+        // Handle values get reused by other tests running in parallel, so a closed value can point at a
+        // different object by the time we look. Keep a duplicate of each pipe end and compare identity.
+        var seen = new List<(nint Value, nint Duplicate)>();
         var launcher = new JobLauncher(Path.Combine(_temp, "missing-" + Guid.NewGuid().ToString("N") + ".exe"), ReadyTimeout)
         {
-            ClientHandlesObserver = (a, b) => seen.AddRange([a, b]),
+            ClientHandlesObserver = (a, b) =>
+            {
+                foreach (nint value in new[] { a, b })
+                {
+                    nint self = GetCurrentProcess();
+                    Assert.True(DuplicateHandle(self, value, self, out nint duplicate, 0, false, DuplicateSameAccess), "Could not duplicate a client pipe handle.");
+                    seen.Add((value, duplicate));
+                }
+            },
         };
 
-        var result = launcher.Launch(Job());
-
-        Assert.Equal(LaunchOutcome.FallBack, result.Outcome);
-        Assert.Equal(2, seen.Count);
-        foreach (nint handle in seen)
+        try
         {
-            Assert.False(GetHandleInformation(handle, out _), $"Client pipe handle {handle} was left open.");
+            var result = launcher.Launch(Job());
+
+            Assert.Equal(LaunchOutcome.FallBack, result.Outcome);
+            Assert.Equal(2, seen.Count);
+            foreach (var (value, duplicate) in seen)
+            {
+                bool stillOpen = GetHandleInformation(value, out _) && CompareObjectHandles(value, duplicate);
+                Assert.False(stillOpen, $"Client pipe handle {value} was left open.");
+            }
+        }
+        finally
+        {
+            foreach (var (_, duplicate) in seen)
+            {
+                CloseHandle(duplicate);
+            }
         }
     }
 
@@ -180,5 +201,23 @@ public sealed class JobLauncherTests : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetHandleInformation(nint hObject, out uint lpdwFlags);
+
+    private const uint DuplicateSameAccess = 2;
+
+    [DllImport("kernel32.dll")]
+    private static extern nint GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DuplicateHandle(nint hSourceProcessHandle, nint hSourceHandle, nint hTargetProcessHandle, out nint lpTargetHandle, uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwOptions);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(nint hObject);
+
+    // Windows 10+. FALSE when the two handles refer to different kernel objects.
+    [DllImport("kernelbase.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CompareObjectHandles(nint hFirstObjectHandle, nint hSecondObjectHandle);
 #pragma warning restore SYSLIB1054
 }
