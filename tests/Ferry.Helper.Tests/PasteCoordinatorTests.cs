@@ -47,6 +47,9 @@ public class PasteCoordinatorTests
         public int LaunchCalls;
         public int Notices;
         public bool StockResult = true;
+        public int FindCalls;
+        /// <summary>The worker's clock (Stopwatch ticks). Presses are stamped with it, so by default none is old.</summary>
+        public long Clock = 1_000_000;
         public Func<LaunchResult> LaunchResult { get; set; } = () => new LaunchResult(LaunchOutcome.FallBack, "the copy window could not be started", Task.FromResult<HandoffReply?>(null));
         /// <summary>The fake target's file-system path; null is a virtual folder (like This PC).</summary>
         public string? TargetPath { get; set; }
@@ -63,7 +66,8 @@ public class PasteCoordinatorTests
                 () => Interlocked.Increment(ref Notices),
                 _log)
             {
-                FindTarget = _ => PasteTargetHandle.Fake(TargetPath),
+                FindTarget = _ => { Interlocked.Increment(ref FindCalls); return PasteTargetHandle.Fake(TargetPath); },
+                Now = () => Clock,
                 ClipboardSequence = () => CurrentSequence,
                 RunStockPaste = (_, _, _, _) => { Interlocked.Increment(ref StockCalls); return StockResult; },
             };
@@ -72,7 +76,7 @@ public class PasteCoordinatorTests
         public void Press(uint snapshotSequence)
         {
             var snapshot = new ClipboardSnapshot(snapshotSequence, [Path.Combine(Path.GetTempPath(), "a.txt")], 1);
-            Queue.TryEnqueue(new PasteRequest { Kind = ForegroundKind.ExplorerWindow, Snapshot = snapshot });
+            Queue.TryEnqueue(new PasteRequest { Kind = ForegroundKind.ExplorerWindow, Snapshot = snapshot, QueuedAt = Clock });
         }
 
         public void Dispose()
@@ -159,5 +163,77 @@ public class PasteCoordinatorTests
 
         Assert.Equal(2, rig.StockCalls);
         Assert.Equal(0, rig.Coordinator.DiscardedPresses);
+    }
+
+    [Theory]
+    [InlineData(0L, false)]
+    [InlineData(1_999L, false)]
+    [InlineData(2_000L, false)] // exactly the limit still runs
+    [InlineData(2_001L, true)]
+    [InlineData(60_000L, true)]
+    [InlineData(-1L, true)]     // stamped "in the future": not to be trusted
+    public void Press_age_over_the_limit_is_stale(long ageMs, bool stale)
+    {
+        const long frequency = 10_000_000; // Stopwatch ticks per second on most PCs
+        long queuedAt = 123_456_789;
+        Assert.Equal(stale, PasteCoordinator.IsStale(queuedAt, queuedAt + ageMs * frequency / 1000, frequency));
+    }
+
+    [Fact]
+    public void Press_age_survives_the_tick_counter_wrapping()
+    {
+        const long frequency = 10_000_000;
+        long queuedAt = long.MaxValue - frequency / 2; // half a second before the wrap
+        long fresh = unchecked(queuedAt + frequency);   // one second later, past the wrap
+        long old = unchecked(queuedAt + 3 * frequency); // three seconds later, past the wrap
+
+        Assert.False(PasteCoordinator.IsStale(queuedAt, fresh, frequency));
+        Assert.True(PasteCoordinator.IsStale(queuedAt, old, frequency));
+    }
+
+    [Fact]
+    public void An_old_press_is_dropped_without_looking_up_a_target_or_pasting()
+    {
+        using var rig = new Rig { TargetPath = Path.GetTempPath() };
+        rig.Press(5);
+        rig.Clock += 3 * System.Diagnostics.Stopwatch.Frequency; // the worker gets to it three seconds later
+        rig.Coordinator.Drain();
+
+        Assert.Equal(0, rig.FindCalls);
+        Assert.Equal(0, rig.LaunchCalls);
+        Assert.Equal(0, rig.StockCalls);
+        Assert.Equal(1, rig.Coordinator.StalePresses);
+        Assert.Equal(1, rig.Notices); // it was swallowed, so the user is told to press again
+        Assert.True(rig.Switches.BypassActive(Environment.TickCount));
+    }
+
+    [Fact]
+    public void Worker_is_busy_while_it_handles_a_press_and_not_after()
+    {
+        using var rig = new Rig { TargetPath = Path.GetTempPath() };
+        bool busyDuringLaunch = false;
+        rig.LaunchResult = () =>
+        {
+            busyDuringLaunch = rig.Coordinator.Busy;
+            return new LaunchResult(LaunchOutcome.FallBack, "the copy window could not be started", Task.FromResult<HandoffReply?>(null));
+        };
+        Assert.False(rig.Coordinator.Busy);
+
+        rig.Press(5);
+        rig.Coordinator.Drain();
+
+        Assert.True(busyDuringLaunch);
+        Assert.False(rig.Coordinator.Busy);
+    }
+
+    [Fact]
+    public void Worker_is_not_busy_after_a_press_that_threw()
+    {
+        using var rig = new Rig { TargetPath = Path.GetTempPath() };
+        rig.LaunchResult = () => throw new InvalidOperationException("test");
+        rig.Press(5);
+        rig.Coordinator.Drain();
+
+        Assert.False(rig.Coordinator.Busy);
     }
 }

@@ -48,40 +48,6 @@ public class StockPasteRulesTests
     public void Caps_the_file_count(uint count, bool expected) =>
         Assert.Equal(expected, StockPaste.IsAcceptableDropCount(count));
 
-    private static byte[] DropFiles(string list, bool wide, uint? start = null)
-    {
-        byte[] body = wide ? System.Text.Encoding.Unicode.GetBytes(list) : System.Text.Encoding.ASCII.GetBytes(list);
-        byte[] block = new byte[20 + body.Length];
-        BitConverter.GetBytes(start ?? 20u).CopyTo(block, 0);
-        BitConverter.GetBytes(wide ? 1u : 0u).CopyTo(block, 16);
-        body.CopyTo(block, 20);
-        return block;
-    }
-
-    [Fact]
-    public void Accepts_a_complete_wide_file_list() =>
-        Assert.True(StockPaste.IsWellFormedDropFiles(DropFiles("C:\\a\0C:\\b\0\0", wide: true)));
-
-    [Fact]
-    public void Accepts_a_complete_narrow_file_list() =>
-        Assert.True(StockPaste.IsWellFormedDropFiles(DropFiles("C:\\a\0\0", wide: false)));
-
-    [Fact]
-    public void Refuses_a_file_list_without_its_end() =>
-        Assert.False(StockPaste.IsWellFormedDropFiles(DropFiles("C:\\a\0C:\\b", wide: true)));
-
-    [Fact]
-    public void Refuses_a_file_list_that_starts_outside_the_block() =>
-        Assert.False(StockPaste.IsWellFormedDropFiles(DropFiles("C:\\a\0\0", wide: true, start: 4096)));
-
-    [Fact]
-    public void Refuses_a_file_list_that_starts_inside_the_header() =>
-        Assert.False(StockPaste.IsWellFormedDropFiles(DropFiles("C:\\a\0\0", wide: true, start: 4)));
-
-    [Fact]
-    public void Refuses_a_block_smaller_than_the_header() =>
-        Assert.False(StockPaste.IsWellFormedDropFiles(new byte[12]));
-
     [Fact]
     public void Clears_clipboard_after_a_finished_move_when_nothing_new_was_copied() =>
         Assert.True(StockPaste.ShouldClearClipboard(move: true, performed: true, aborted: false, sequenceBefore: 5, sequenceNow: 5));

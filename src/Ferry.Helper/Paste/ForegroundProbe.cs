@@ -13,18 +13,21 @@ internal static class ForegroundProbe
 {
     private const int MaxParentSteps = 32;
 
-    public static void Fill(ref KeyFacts facts, ExplorerProcessCache cache) => Fill(ref facts, cache, out _, out _);
+    public static void Fill(ref KeyFacts facts, ExplorerProcessCache cache) => Fill(ref facts, cache, out _, out _, out _);
 
-    public static void Fill(ref KeyFacts facts, ExplorerProcessCache cache, out nint activeTab) => Fill(ref facts, cache, out activeTab, out _);
+    public static void Fill(ref KeyFacts facts, ExplorerProcessCache cache, out nint activeTab) => Fill(ref facts, cache, out activeTab, out _, out _);
 
     /// <summary>
     /// Fills the window facts. <paramref name="activeTab"/> is the <c>ShellTabWindowClass</c> window holding the focus, or 0.
     /// <paramref name="foreground"/> is the foreground window these facts describe. Use it, not a second
     /// <c>GetForegroundWindow</c> call: the foreground can change between two calls, and the tab and window must match.
+    /// <paramref name="processId"/> is the process that owns that window (0 when it is not Explorer or the desktop):
+    /// the paste worker checks that the shell window it finds really is served by this process.
     /// </summary>
-    public static unsafe void Fill(ref KeyFacts facts, ExplorerProcessCache cache, out nint activeTab, out nint foreground)
+    public static unsafe void Fill(ref KeyFacts facts, ExplorerProcessCache cache, out nint activeTab, out nint foreground, out uint processId)
     {
         activeTab = 0;
+        processId = 0;
         HWND fg = PInvoke.GetForegroundWindow();
         foreground = (nint)fg.Value;
         Span<char> name = stackalloc char[64];
@@ -45,6 +48,7 @@ internal static class ForegroundProbe
         uint pid;
         uint thread = PInvoke.GetWindowThreadProcessId(fg, &pid);
         bool trusted = cache.IsTrusted(pid, (nint)fg.Value);
+        processId = pid;
 
         HWND focus = default;
         var info = new GUITHREADINFO { cbSize = (uint)sizeof(GUITHREADINFO) };

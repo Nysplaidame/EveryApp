@@ -183,6 +183,46 @@ public sealed class HandoffCodecTests
     }
 
     [Fact]
+    public void Reply_frame_over_the_reply_cap_is_refused()
+    {
+        // A valid reply padded with spaces to one byte over the cap: refused on length alone, before any parsing.
+        string json = "{\"Kind\":\"Go\",\"Reason\":null,\"Complete\":false}";
+        string padded = json + new string(' ', HandoffCodec.MaxReplyFrameBytes + 1 - json.Length);
+        Assert.Throws<HandoffException>(() => HandoffCodec.ReadReply(FrameJson(padded)));
+
+        // The same reply exactly at the cap is still read.
+        string atCap = json + new string(' ', HandoffCodec.MaxReplyFrameBytes - json.Length);
+        Assert.Equal(HandoffReplyKind.Go, HandoffCodec.ReadReply(FrameJson(atCap)).Kind);
+    }
+
+    [Fact]
+    public void Reply_cap_is_far_below_the_job_cap()
+    {
+        Assert.True(HandoffCodec.MaxReplyFrameBytes <= 8 * 1024);
+        Assert.True(HandoffCodec.MaxReplyFrameBytes < HandoffCodec.MaxFrameBytes);
+    }
+
+    [Theory]
+    [InlineData(0x0001)]  // control character: six bytes escaped
+    [InlineData(0x2028)]  // line separator: six bytes escaped
+    [InlineData(0x1F600)] // astral: twelve bytes for two chars
+    [InlineData(0x0022)]  // quote
+    [InlineData(0x00E9)]
+    public void Longest_legitimate_reply_fits_the_reply_cap(int codePoint)
+    {
+        string unit = char.ConvertFromUtf32(codePoint);
+        var sb = new StringBuilder();
+        while (sb.Length + unit.Length <= HandoffCodec.MaxReasonChars) sb.Append(unit);
+        HandoffReply reply = new(HandoffReplyKind.Refused, sb.ToString());
+
+        using MemoryStream ms = new();
+        HandoffCodec.WriteReply(ms, reply);
+        Assert.True(ms.Length - sizeof(int) <= HandoffCodec.MaxReplyFrameBytes, $"frame body was {ms.Length - sizeof(int)} bytes");
+        ms.Position = 0;
+        Assert.Equal(reply, HandoffCodec.ReadReply(ms));
+    }
+
+    [Fact]
     public void Lone_surrogate_path_is_refused()
     {
         Assert.Throws<HandoffException>(() => HandoffCodec.WriteJob(new MemoryStream(), Job(["a\uD800b"], mode: HandoffMode.Move)));

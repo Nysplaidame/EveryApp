@@ -12,6 +12,23 @@ public class ExplorerProcessCacheTests
     }
 
     [Fact]
+    public void Running_process_reads_as_running_and_an_ended_one_does_not()
+    {
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        Assert.True(ExplorerProcessCache.IsRunning(self.Handle));
+
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c exit 0")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+        };
+        using var child = System.Diagnostics.Process.Start(start)!;
+        nint handle = child.Handle; // opened while it runs (or just after): full access, including SYNCHRONIZE
+        child.WaitForExit();
+        Assert.False(ExplorerProcessCache.IsRunning(handle));
+    }
+
+    [Fact]
     public void Process_id_zero_is_not_trusted_and_not_checked()
     {
         int evaluations = 0;

@@ -34,7 +34,6 @@ GetParent
 OpenProcess
 OpenProcessToken
 GetTokenInformation
-GetProcessTimes
 QueryFullProcessImageName
 CloseHandle
 PROCESS_ACCESS_RIGHTS
@@ -107,3 +106,10 @@ WM_COMMAND
 WM_CONTEXTMENU
 WM_NULL
 WM_DESTROY
+CreateStreamOnHGlobal
+GetHGlobalFromStream
+CoMarshalInterface
+CoReleaseMarshalData
+IStream
+MSHCTX
+MSHLFLAGS

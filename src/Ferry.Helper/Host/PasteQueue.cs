@@ -8,6 +8,9 @@ internal struct PasteRequest
     public nint Foreground;
     public nint ActiveTab;
     public ForegroundKind Kind;
+
+    /// <summary>The trusted Explorer process that owns <see cref="Foreground"/>, as the hook checked it.</summary>
+    public uint ExplorerPid;
     public ClipboardSnapshot? Snapshot;
 
     /// <summary><see cref="System.Diagnostics.Stopwatch"/> timestamp when the hook queued it.</summary>

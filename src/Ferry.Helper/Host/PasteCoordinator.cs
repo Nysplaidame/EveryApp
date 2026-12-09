@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Ferry.Handoff;
 using Ferry.Helper.Jobs;
 using Ferry.Helper.Paste;
@@ -20,11 +21,19 @@ namespace Ferry.Helper.Host;
 /// clean finish (waited for off this thread).</item>
 /// </list>
 /// If Windows' paste cannot run, the same notice and bypass as step 1.
+/// <para>While a press is being handled, <see cref="Busy"/> is set and the hook lets paste keys through to Explorer,
+/// so nothing queues up behind a long copy. A press that still waited more than <see cref="MaxQueueAgeMs"/> is
+/// dropped (notice and bypass): its target would be looked up now, not as it was at the key press.</para>
+/// <para>The hook wakes the worker with a message posted to a message-only window the worker owns. Modal loops
+/// (COM waits, Windows' copy dialogs) dispatch window messages, where they would throw away thread messages.</para>
 /// </summary>
-internal sealed class PasteCoordinator : IDisposable
+internal sealed unsafe class PasteCoordinator : IDisposable
 {
     /// <summary>How long the "press Ctrl+V again" bypass waits for that press.</summary>
     internal const int BypassMs = 5000;
+
+    /// <summary>A press that waited in the queue longer than this is not run.</summary>
+    internal const int MaxQueueAgeMs = 2000;
 
     private const uint WakeMessage = PInvoke.WM_APP + 1;
     private const uint DropEffectCopy = 1;
@@ -54,7 +63,12 @@ internal sealed class PasteCoordinator : IDisposable
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _ready = new(false);
     private volatile uint _threadId;
+    private volatile nint _hwnd;   // the worker's message-only window: the wake target
+    private volatile bool _busy;   // read by the hook on every paste key: lock-free
+    private bool _draining;        // worker thread only: a wake dispatched inside a modal loop must not nest a drain
     private int _disposed;
+
+    [ThreadStatic] private static PasteCoordinator? t_current; // the coordinator whose window procedure runs on this thread
 
     /// <param name="showNotice">Shows the "couldn't paste" notice. Must be safe to call from this worker thread.</param>
     public PasteCoordinator(PasteQueue queue, PasteSwitches switches, JobLauncher launcher, Action showNotice, HelperLog log)
@@ -75,10 +89,31 @@ internal sealed class PasteCoordinator : IDisposable
         _thread = new Thread(Run) { IsBackground = true, Name = "Ferry paste worker" };
         _thread.SetApartmentState(ApartmentState.STA);
         _thread.Start();
-        if (!_ready.Wait(TimeSpan.FromSeconds(5)) || _threadId == 0)
+        if (!_ready.Wait(TimeSpan.FromSeconds(5)) || _threadId == 0 || _hwnd == 0)
         {
+            Dispose();
             throw new InvalidOperationException("The paste worker could not start.");
         }
+    }
+
+    /// <summary>True while the worker handles a press. The hook reads it (volatile, no lock) and then lets paste keys pass.</summary>
+    public bool Busy => _busy;
+
+    /// <summary>Tests: the worker's clock, in <see cref="Stopwatch"/> ticks. Production: <see cref="Stopwatch.GetTimestamp"/>.</summary>
+    internal Func<long> Now { get; init; } = Stopwatch.GetTimestamp;
+
+    /// <summary>Presses dropped because they waited too long in the queue. Tests read it.</summary>
+    internal int StalePresses { get; private set; }
+
+    /// <summary>
+    /// True when a press stamped <paramref name="queuedAt"/> is too old to run at <paramref name="now"/> (both
+    /// <see cref="Stopwatch"/> ticks). The difference is taken unchecked, so a counter wrap is harmless. A negative
+    /// age cannot happen for a real press and is treated as stale.
+    /// </summary>
+    internal static bool IsStale(long queuedAt, long now, long frequency)
+    {
+        long age = unchecked(now - queuedAt);
+        return age < 0 || age > frequency * MaxQueueAgeMs / 1000;
     }
 
     /// <summary>Tests: finds the paste target for a request. Production: the shell lookup.</summary>
@@ -110,11 +145,11 @@ internal sealed class PasteCoordinator : IDisposable
     internal static string ReasonForLog(string? reason) =>
         reason is not null && Array.IndexOf(KnownReasons, reason) >= 0 ? reason : "refused by the copy window";
 
-    /// <summary>Called from the hook: one posted message, no allocation.</summary>
+    /// <summary>Called from the hook: one message posted to the worker's window, no allocation.</summary>
     public void Wake()
     {
-        uint id = _threadId;
-        if (id != 0) PInvoke.PostThreadMessage(id, WakeMessage, default, default);
+        nint hwnd = _hwnd;
+        if (hwnd != 0) PInvoke.PostMessage((HWND)hwnd, WakeMessage, default, default);
     }
 
     public void Dispose()
@@ -127,21 +162,54 @@ internal sealed class PasteCoordinator : IDisposable
 
     private void Run()
     {
+        // A class name of its own for every worker, so a second one (tests) or one started while an old thread winds
+        // down cannot collide with it.
+        string className = "FerryHelperPasteWorker." + Guid.NewGuid().ToString("N");
+        t_current = this;
+        HMODULE module = PInvoke.GetModuleHandle((PCWSTR)null);
+        bool registered = false;
+        HWND hwnd = default;
         try
         {
-            PInvoke.PeekMessage(out _, default, 0, 0, PEEK_MESSAGE_REMOVE_TYPE.PM_NOREMOVE); // create the message queue
-            _threadId = PInvoke.GetCurrentThreadId();
-            _ready.Set();
-
-            while (PInvoke.GetMessage(out MSG msg, default, 0, 0) > 0)
+            fixed (char* name = className)
             {
-                if (msg.message == WakeMessage && msg.hwnd.IsNull)
+                try
                 {
-                    Drain();
-                    continue;
+                    PInvoke.PeekMessage(out _, default, 0, 0, PEEK_MESSAGE_REMOVE_TYPE.PM_NOREMOVE); // create the message queue
+                    var wc = new WNDCLASSEXW
+                    {
+                        cbSize = (uint)sizeof(WNDCLASSEXW),
+                        lpfnWndProc = &WndProc,
+                        hInstance = module,
+                        lpszClassName = name,
+                    };
+                    registered = PInvoke.RegisterClassEx(in wc) != 0;
+                    if (registered)
+                    {
+                        hwnd = PInvoke.CreateWindowEx(0, name, default, 0, 0, 0, 0, 0, HWND.HWND_MESSAGE, default, module, null);
+                    }
+                    if (hwnd.IsNull)
+                    {
+                        _log.Error("paste worker: its window could not be made: error " + Marshal.GetLastPInvokeError());
+                        return;
+                    }
+
+                    _hwnd = (nint)hwnd.Value;
+                    _threadId = PInvoke.GetCurrentThreadId();
+                    _ready.Set();
+
+                    while (PInvoke.GetMessage(out MSG msg, default, 0, 0) > 0)
+                    {
+                        PInvoke.TranslateMessage(in msg);
+                        PInvoke.DispatchMessage(in msg); // the wake goes to WndProc, and from there to Drain
+                    }
                 }
-                PInvoke.TranslateMessage(in msg);
-                PInvoke.DispatchMessage(in msg);
+                finally
+                {
+                    _hwnd = 0;
+                    if (!hwnd.IsNull) PInvoke.DestroyWindow(hwnd);
+                    if (registered) PInvoke.UnregisterClass(name, module);
+                }
             }
         }
         catch (Exception ex)
@@ -150,21 +218,68 @@ internal sealed class PasteCoordinator : IDisposable
         }
         finally
         {
+            t_current = null;
             _ready.Set();
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static LRESULT WndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
+    {
+        if (msg == WakeMessage)
+        {
+            try { t_current?.OnWake(); }
+            catch (Exception) { /* never let an exception cross into native code */ }
+            return default;
+        }
+        return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
+    }
+
+    /// <summary>
+    /// A wake can be dispatched inside a modal loop while a press is being handled (that is the point of the window:
+    /// it is not lost). The drain that is already running picks the new press up when the current one ends, so a
+    /// nested wake does nothing.
+    /// </summary>
+    private void OnWake()
+    {
+        if (_draining) return;
+        _draining = true;
+        try
+        {
+            Drain();
+        }
+        finally
+        {
+            _draining = false;
         }
     }
 
     private static PasteTargetHandle? DefaultFindTarget(PasteRequest request) =>
         request.Kind == ForegroundKind.Desktop
             ? TargetLookup.ForDesktop()
-            : TargetLookup.ForExplorer(request.Foreground, request.ActiveTab);
+            : TargetLookup.ForExplorer(request.Foreground, request.ActiveTab, request.ExplorerPid);
 
     /// <summary>Handles every queued request. Runs on the worker; internal so tests can call it directly.</summary>
     internal void Drain()
     {
         while (_queue.TryDequeue(out PasteRequest request))
         {
-            Handle(in request);
+            long now = Now();
+            if (IsStale(request.QueuedAt, now, Stopwatch.Frequency))
+            {
+                DropStale(in request, now);
+                continue;
+            }
+
+            _busy = true;
+            try
+            {
+                Handle(in request);
+            }
+            finally
+            {
+                _busy = false;
+            }
         }
 
         int dropped = _queue.TakeDropped();
@@ -173,6 +288,18 @@ internal sealed class PasteCoordinator : IDisposable
             _log.Info($"paste: queue full, {dropped} paste(s) not taken");
             CouldNotPaste();
         }
+    }
+
+    /// <summary>
+    /// A press that waited too long: its target is not looked up and nothing is pasted. It was swallowed, so the user
+    /// gets the notice and the next Ctrl+V goes to Windows, as after any other failure. No path is logged.
+    /// </summary>
+    private void DropStale(in PasteRequest request, long now)
+    {
+        StalePresses++;
+        _log.Info(string.Create(CultureInfo.InvariantCulture,
+            $"paste: press waited {Ms(unchecked(now - request.QueuedAt))} ms in the queue (limit {MaxQueueAgeMs} ms), dropped, notice"));
+        CouldNotPaste();
     }
 
     private void Handle(in PasteRequest request)

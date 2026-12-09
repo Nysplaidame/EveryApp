@@ -13,7 +13,8 @@ namespace Ferry.Helper.Host;
 /// The low-level keyboard hook, on a thread of its own with a message loop. The callback runs for every key press on
 /// the PC, so it must stay far under a millisecond: no allocation, no clipboard, no COM, no logging. Keys other than
 /// V and Insert leave almost at once. A swallowed paste is put in the <see cref="PasteQueue"/> and the paste worker
-/// is woken with one posted message. Keystrokes are never re-sent.
+/// is woken with one posted message. While the worker is busy with an earlier press, paste keys pass straight to
+/// Explorer. Keystrokes are never re-sent.
 /// <para>The watchdog (<see cref="HookWatchdog"/>) runs on this same thread from a 5-second timer, so a reinstalled
 /// hook belongs to the thread whose message loop serves it.</para>
 /// </summary>
@@ -254,15 +255,17 @@ internal sealed unsafe class HookThread : IDisposable
             SnapshotSequence: snapshot?.Sequence ?? 0,
             CurrentSequence: PInvoke.GetClipboardSequenceNumber(),
             SnapshotHasFiles: snapshot?.HasFiles ?? false,
-            DropEffect: snapshot?.DropEffect);
+            DropEffect: snapshot?.DropEffect,
+            WorkerBusy: _worker.Busy); // a paste still running: let Explorer have the key rather than queue it
 
         nint activeTab = 0;
         nint foreground = 0;
+        uint explorerPid = 0;
         bool shouldSwallow = false;
         bool wouldSwallowWithoutBypass = false;
         if (!isUp && facts.CatchingOn && PasteRules.IsPasteChord(in facts))
         {
-            ForegroundProbe.Fill(ref facts, _explorer, out activeTab, out foreground);
+            ForegroundProbe.Fill(ref facts, _explorer, out activeTab, out foreground, out explorerPid);
             shouldSwallow = PasteRules.ShouldSwallow(in facts);
             wouldSwallowWithoutBypass = bypass && PasteRules.ShouldSwallow(facts with { BypassOnce = false });
         }
@@ -286,6 +289,7 @@ internal sealed unsafe class HookThread : IDisposable
                         Foreground = foreground,
                         ActiveTab = activeTab,
                         Kind = facts.Foreground,
+                        ExplorerPid = explorerPid,
                         Snapshot = snapshot,
                         QueuedAt = Stopwatch.GetTimestamp(),
                     };

@@ -8,7 +8,10 @@ internal enum ForegroundKind
     Desktop,
 }
 
-/// <summary>Everything the hook knows about one key press. Filled by assigning a whole new value.</summary>
+/// <summary>
+/// Everything the hook knows about one key press. Filled by assigning a whole new value. <c>WorkerBusy</c> is true
+/// while the paste worker is handling an earlier press.
+/// </summary>
 internal readonly record struct KeyFacts(
     uint VirtualKey,
     bool Ctrl,
@@ -25,7 +28,8 @@ internal readonly record struct KeyFacts(
     uint SnapshotSequence,
     uint CurrentSequence,
     bool SnapshotHasFiles,
-    uint? DropEffect);
+    uint? DropEffect,
+    bool WorkerBusy = false);
 
 /// <summary>The pure decisions behind the Ctrl+V hook. No Windows calls here, so they are easy to test.</summary>
 internal static class PasteRules
@@ -50,6 +54,7 @@ internal static class PasteRules
         && !f.FocusIsEdit
         && f.CatchingOn
         && !f.BypassOnce
+        && !f.WorkerBusy // a paste is still running (a copy, a Windows dialog): Explorer gets the key, nothing queues up
         && f.SnapshotSequence == f.CurrentSequence
         && f.SnapshotHasFiles
         && EffectAllowed(f.DropEffect);

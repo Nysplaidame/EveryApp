@@ -24,6 +24,8 @@ internal sealed partial class ExplorerProcessCache
     private const int TokenElevationClass = 20;       // TOKEN_INFORMATION_CLASS.TokenElevation
     private const uint ProcessNameWin32 = 0;          // QueryFullProcessImageName: Win32 path format
     private const uint NotElevated = 0;               // TOKEN_ELEVATION.TokenIsElevated
+    private const uint WaitTimeout = 0x102;           // WAIT_TIMEOUT
+    private const PROCESS_ACCESS_RIGHTS ProcessSynchronize = (PROCESS_ACCESS_RIGHTS)0x0010_0000; // SYNCHRONIZE
 
     private readonly Func<uint, bool> _evaluate;
     private bool _hasLast;
@@ -57,7 +59,7 @@ internal sealed partial class ExplorerProcessCache
         HANDLE process;
         try
         {
-            process = PInvoke.OpenProcess(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+            process = PInvoke.OpenProcess(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION | ProcessSynchronize, false, pid);
         }
         catch (Exception)
         {
@@ -67,10 +69,8 @@ internal sealed partial class ExplorerProcessCache
 
         try
         {
-            ulong created = 0, exited = 0, kernel = 0, user = 0; // FILETIME is 64 bits
             // Proves this handle is a live process (not a leftover id); the image and token below come from the same handle.
-            if (Raw.GetProcessTimes((nint)process.Value, &created, &exited, &kernel, &user) == 0) return false;
-            if (exited != 0) return false; // already exited (the creation time is not used)
+            if (!IsRunning((nint)process.Value)) return false;
 
             // Full image path, compared with %WINDIR%\explorer.exe.
             Span<char> buffer = stackalloc char[1024];
@@ -107,12 +107,18 @@ internal sealed partial class ExplorerProcessCache
         }
     }
 
-    // The generated bindings only offer SafeHandle overloads for these four calls. A SafeHandle allocates, and this
-    // check runs from the keyboard hook thread, so they are bound by hand on a plain handle value.
+    /// <summary>
+    /// True while the process behind <paramref name="process"/> has not ended. A zero-timeout wait on a process handle
+    /// times out exactly while it runs. The handle needs SYNCHRONIZE access; anything but a timeout reads as "ended".
+    /// </summary>
+    internal static bool IsRunning(nint process) => Raw.WaitForSingleObject(process, 0) == WaitTimeout;
+
+    // The generated bindings only offer SafeHandle overloads for these calls. A SafeHandle allocates, and this check
+    // runs from the keyboard hook thread, so they are bound by hand on a plain handle value.
     private static unsafe partial class Raw
     {
         [LibraryImport("kernel32.dll")]
-        internal static partial int GetProcessTimes(nint process, ulong* creation, ulong* exit, ulong* kernel, ulong* user);
+        internal static partial uint WaitForSingleObject(nint handle, uint milliseconds);
 
         [LibraryImport("kernel32.dll")]
         internal static partial int QueryFullProcessImageNameW(nint process, uint flags, char* name, uint* size);

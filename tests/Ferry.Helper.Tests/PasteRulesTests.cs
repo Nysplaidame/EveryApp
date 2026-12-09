@@ -35,6 +35,7 @@ public class PasteRulesTests
     [InlineData("StaleSnapshot")]
     [InlineData("NoFiles")]
     [InlineData("LinkOnlyEffect")]
+    [InlineData("WorkerBusy")]
     public void Passes_when(string condition)
     {
         var f = condition switch
@@ -52,11 +53,16 @@ public class PasteRulesTests
             "StaleSnapshot" => CtrlV() with { SnapshotSequence = 6 },
             "NoFiles" => CtrlV() with { SnapshotHasFiles = false },
             "LinkOnlyEffect" => CtrlV() with { DropEffect = 4 },
+            "WorkerBusy" => CtrlV() with { WorkerBusy = true }, // a paste is still running: Explorer gets the key
             _ => throw new ArgumentOutOfRangeException(nameof(condition)),
         };
 
         Assert.False(PasteRules.ShouldSwallow(f));
     }
+
+    [Fact]
+    public void Worker_is_not_busy_unless_said_so() =>
+        Assert.False(CtrlV().WorkerBusy);
 
     [Fact]
     public void Move_effect_and_missing_effect_are_allowed()

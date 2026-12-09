@@ -22,6 +22,12 @@ public static class HandoffCodec
     public const int MaxPathChars = 32_767;
     public const int MaxReasonChars = 1_024;
 
+    /// <summary>
+    /// Replies are tiny: a kind, a flag and at most <see cref="MaxReasonChars"/> of reason. Even escaped at six bytes a
+    /// char (about 6 KiB) the longest one fits, so a reply frame larger than this is refused before it is read.
+    /// </summary>
+    public const int MaxReplyFrameBytes = 8 * 1024;
+
     // Relaxed escaping keeps non-ASCII paths compact so a full-size job fits in one frame.
     private static readonly HandoffJsonContext Context = new(new JsonSerializerOptions
     {
@@ -37,13 +43,13 @@ public static class HandoffCodec
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(job);
         ValidateJob(job);
-        WriteFrame(s, JsonSerializer.SerializeToUtf8Bytes(job, Context.HandoffJob));
+        WriteFrame(s, JsonSerializer.SerializeToUtf8Bytes(job, Context.HandoffJob), MaxFrameBytes);
     }
 
     public static HandoffJob ReadJob(Stream s)
     {
         ArgumentNullException.ThrowIfNull(s);
-        byte[] body = ReadFrame(s);
+        byte[] body = ReadFrame(s, MaxFrameBytes);
         HandoffJob? job;
         try
         {
@@ -68,13 +74,13 @@ public static class HandoffCodec
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(reply);
         ValidateReply(reply);
-        WriteFrame(s, JsonSerializer.SerializeToUtf8Bytes(reply, Context.HandoffReply));
+        WriteFrame(s, JsonSerializer.SerializeToUtf8Bytes(reply, Context.HandoffReply), MaxReplyFrameBytes);
     }
 
     public static HandoffReply ReadReply(Stream s)
     {
         ArgumentNullException.ThrowIfNull(s);
-        byte[] body = ReadFrame(s);
+        byte[] body = ReadFrame(s, MaxReplyFrameBytes);
         HandoffReply? reply;
         try
         {
@@ -191,9 +197,9 @@ public static class HandoffCodec
         return true;
     }
 
-    private static void WriteFrame(Stream s, byte[] body)
+    private static void WriteFrame(Stream s, byte[] body, int maxBytes)
     {
-        if (body.Length == 0 || body.Length > MaxFrameBytes)
+        if (body.Length == 0 || body.Length > maxBytes)
         {
             throw new HandoffException("The message is too large to send.");
         }
@@ -205,12 +211,12 @@ public static class HandoffCodec
         s.Flush();
     }
 
-    private static byte[] ReadFrame(Stream s)
+    private static byte[] ReadFrame(Stream s, int maxBytes)
     {
         Span<byte> prefix = stackalloc byte[sizeof(int)];
         s.ReadExactly(prefix);
         int length = BinaryPrimitives.ReadInt32LittleEndian(prefix);
-        if (length <= 0 || length > MaxFrameBytes)
+        if (length <= 0 || length > maxBytes)
         {
             throw new HandoffException("The message length is not valid.");
         }

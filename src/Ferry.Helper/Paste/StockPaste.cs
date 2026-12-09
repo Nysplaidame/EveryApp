@@ -28,7 +28,6 @@ internal static unsafe class StockPaste
     private const ushort CfHdrop = 15;       // CF_HDROP
     private const uint AspectContent = 1;    // DVASPECT_CONTENT
     private const uint TymedHGlobal = 1;     // TYMED_HGLOBAL
-    private const int DropFilesSize = 20;    // sizeof(DROPFILES): pFiles, pt.x, pt.y, fNC, fWide
     private const int MaxPathChars = 32_768;
     private const int ClipboardOpenAttempts = 5;
 
@@ -85,31 +84,6 @@ internal static unsafe class StockPaste
     /// </summary>
     internal static bool ShouldClearClipboard(bool move, bool performed, bool aborted, uint sequenceBefore, uint sequenceNow) =>
         move && performed && !aborted && sequenceBefore != 0 && sequenceBefore == sequenceNow;
-
-    /// <summary>
-    /// A CF_HDROP block that DragQueryFile can read without running past its end: a DROPFILES header, a list start
-    /// inside the block, and a double-null end inside the block.
-    /// </summary>
-    internal static bool IsWellFormedDropFiles(ReadOnlySpan<byte> block)
-    {
-        if (block.Length < DropFilesSize) return false;
-        uint start = BinaryPrimitives.ReadUInt32LittleEndian(block);
-        if (start < DropFilesSize || start >= (uint)block.Length) return false;
-        bool wide = BinaryPrimitives.ReadUInt32LittleEndian(block[16..]) != 0;
-        ReadOnlySpan<byte> list = block[(int)start..];
-        if (wide)
-        {
-            bool previousWasNull = false;
-            for (int i = 0; i + 1 < list.Length; i += 2)
-            {
-                bool isNull = list[i] == 0 && list[i + 1] == 0;
-                if (isNull && previousWasNull) return true;
-                previousWasNull = isNull;
-            }
-            return false;
-        }
-        return list.IndexOf((ReadOnlySpan<byte>)[0, 0]) >= 0;
-    }
 
     private static bool RunCore(nint ownerWindow, PasteTargetHandle target, bool move, uint expectedSequence)
     {
@@ -236,7 +210,7 @@ internal static unsafe class StockPaste
             // The other process chooses what it hands back: only a memory block can be a file list.
             if ((uint)medium.tymed != TymedHGlobal) return null;
             HGLOBAL block = medium.u.hGlobal;
-            if (block.IsNull || !IsReadableDropList(block)) return null;
+            if (!DropFilesBlock.IsReadable(block)) return null;
 
             var drop = new HDROP(block.Value);
             uint count = PInvoke.DragQueryFile(drop, 0xFFFFFFFF, default, 0);
@@ -296,23 +270,6 @@ internal static unsafe class StockPaste
                 for (int i = 0; i < parsed; i++) PInvoke.ILFree((ITEMIDLIST*)pidls[i]);
             }
             if (haveMedium) PInvoke.ReleaseStgMedium(&medium);
-        }
-    }
-
-    /// <summary>True when the memory block is a complete file list (see <see cref="IsWellFormedDropFiles"/>).</summary>
-    private static bool IsReadableDropList(HGLOBAL block)
-    {
-        nuint size = PInvoke.GlobalSize(block);
-        if (size < DropFilesSize || size > int.MaxValue) return false;
-        void* p = PInvoke.GlobalLock(block);
-        if (p is null) return false;
-        try
-        {
-            return IsWellFormedDropFiles(new ReadOnlySpan<byte>(p, (int)size));
-        }
-        finally
-        {
-            PInvoke.GlobalUnlock(block);
         }
     }
 

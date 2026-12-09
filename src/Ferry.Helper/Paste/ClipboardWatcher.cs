@@ -164,7 +164,9 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
         {
             seq = PInvoke.GetClipboardSequenceNumber(); // the data read belongs to this sequence number
             HANDLE hDrop = PInvoke.GetClipboardData(CfHdrop);
-            if (!hDrop.IsNull)
+            // Any process can put a CF_HDROP here. DragQueryFile trusts the block's own offsets, so check the block
+            // against its real size first: a malformed one gives an empty snapshot and is never read.
+            if (!hDrop.IsNull && DropFilesBlock.IsReadable(new HGLOBAL(hDrop.Value)))
             {
                 var drop = new HDROP(hDrop.Value);
                 // Count first: refuse before reading any path when the list is over the cap.
