@@ -56,7 +56,7 @@ Use one Explorer window on `FerryTest` for these.
 | **S1** | In `FerryTest\From`, select `FerryTest-file1.txt` and `FerryTest-file2.txt`. Press **Ctrl+C**. Open `FerryTest\Empty`, click an empty spot in the list, press **Ctrl+V**. | A small Ferry copy window appears (not Windows' own copy box), copies the two files, says "Copied 2 files", and closes by itself after a few seconds. Both files are in `Empty`. | |
 | **S2** | Select `FerryTest-file3.txt` in `From`, press **Ctrl+C**, go to `FerryTest\Drop1`, press **Shift+Insert**. | The same Ferry window; the file is pasted into `Drop1`. | |
 | **S3** | **Cut**: select `FerryTest-file1.txt` and `FerryTest-file2.txt` in `Empty`, press **Ctrl+X**. Go to `FerryTest\Drop2`, press **Ctrl+V**. Then press **Ctrl+V** a second time in `Drop2`. | The Ferry window says "Moved 2 files". The files are gone from `Empty` and are in `Drop2`. The **second** Ctrl+V does nothing special: the clipboard is empty after a finished move, as in Windows. No files come back, no window. | |
-| **S4** | **Cancelled move**: select all 300 files in `FerryTest\Many` (Ctrl+A), press **Ctrl+X**, go to `FerryTest\To`, press **Ctrl+V**, and click **Cancel** in the Ferry window right away. | Copying stops. Files already copied stay. Every file is still either in `Many` or in `To` (none lost: the two folders together hold 300). Press **Ctrl+V** again in an empty spot of `FerryTest\Drop1`: it should still try to move the files (the clipboard is not emptied after a cancel). Let this second one finish. | |
+| **S4** | **Cancelled move**: select all 300 files in `FerryTest\Many` (Ctrl+A), press **Ctrl+X**, go to `FerryTest\To`, press **Ctrl+V**, and click **Cancel** in the Ferry window right away. | Copying stops. Files already copied stay. Every file is still either in `Many` or in `To` (none lost: the two folders together hold 300). Press **Ctrl+V** again in an empty spot of `FerryTest\Drop1`: the clipboard is kept after a cancel, so the second paste still lists all 300 original files. The ones already moved by the first paste can no longer be found, so the window reports them as "could not be moved" instead of finishing cleanly. That is expected. Let this second one finish. After it, the "300 together" count no longer holds across `To` and `Drop1` in the way it did after the first paste: count what is left in `Many` instead. | |
 
 Put the files back before you go on: in Explorer, select everything in `To`, `Drop1` and `Drop2`, press **Delete**
 (it goes to the Recycle Bin; these are only test files). Or run `make-test-files.ps1 -Remove -Force` and make the folder
@@ -105,7 +105,7 @@ box (or nothing) is expected, not the small Ferry window.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| **S18** | Go to **This PC** and press Ctrl+V. | No Ferry window. Either nothing happens or you see the Ferry notice (see S34). Nothing is copied to a drive. | |
+| **S18** | Go to **This PC** and press Ctrl+V. | No Ferry window. Either nothing happens or you see the Ferry notice (see S51). Nothing is copied to a drive. | |
 | **S19** | Go to **Home** (house icon) and press Ctrl+V. | No Ferry window. Windows' normal behaviour (probably nothing). | |
 | **S20** | Open `FerryTest\Archive.zip` (double-click: it opens like a folder) and press Ctrl+V. | Not Ferry. Windows' normal zip paste. Go back out afterwards. | |
 | **S21** | If you have a **phone** connected over USB and want to try: open it in Explorer and press Ctrl+V. Otherwise write "skipped". | Not Ferry. | |
@@ -148,7 +148,7 @@ Right-click the Ferry icon in the tray (system tray, near the clock).
 | **S38** | **Catching off.** Untick **Catch Ctrl+V in File Explorer**. Copy a file and press Ctrl+V in `To`. | **Windows** pastes (its own box or an instant copy). No Ferry window. | |
 | **S39** | **Catching on again.** Tick it again and repeat. | Ferry's window is back. | |
 | **S40** | **Start with Windows.** Tick it. Open the Windows **Settings → Apps → Startup** page. | Ferry (Ferry.Helper) is listed there as On. Then untick it in the Ferry menu and refresh the page: it is gone or off. **Leave it unticked.** | |
-| **S41** | **Exit.** Choose **Exit**. Press Ctrl+V in `To`. | The icon is gone. The helper is gone from Task Manager's Details tab. Ctrl+V works as normal Windows again. The log ends with `tray: exit` and `helper stopped` (and a `hook timing` line). Start the helper again (step 4). | |
+| **S41** | **Exit.** Choose **Exit**. Press Ctrl+V in `To`. | The icon is gone. The helper is gone from Task Manager's Details tab. Ctrl+V works as normal Windows again. The last log lines, in order, are `tray: exit`, then `hook timing`, then `helper stopped`. Start the helper again (step 4). | |
 | **S42** | **Second copy.** With the helper running, start `artifacts\slice\Ferry.Helper.exe` again. | Nothing new happens: still one icon, one process. | |
 
 ## Part 8: Safety and recovery
@@ -165,6 +165,9 @@ Right-click the Ferry icon in the tray (system tray, near the clock).
 | **S50** | **Holding Ctrl+V.** Copy one file, go to `Empty`, hold **Ctrl+V** down for about 2 seconds. | **One** window, one job. Not a pile of windows. | |
 | **S51** | **The notice (if seen).** The text is: "Ferry couldn't paste here. Press Ctrl+V again to use Windows' paste." It shows only when Ferry cannot take the paste **and** Windows' paste cannot run either. Easy tries: S18 (This PC); or copy a file, open a folder, rename that folder from another Explorer window, then press Ctrl+V. Write "not seen" if it never appears: that is fine. | If it appears: it is a small message; pressing **Ctrl+V** once more gives Windows' own paste. | |
 | **S52** | **Other copy tools.** Only if **Ultracopier** (or TeraCopy, FastCopy, etc.) is installed: start it, then do S1 and S7 with it running (and then with it closed). | Write who wins the Ctrl+V: Ferry's window, the other tool's, both, or neither. Note whether the file went to the **right tab** (Ultracopier has pasted into the first tab before). Close the other tool afterwards. If none is installed, write "none installed". | |
+| **S53** | **Windows' paste still running.** Start a paste that goes to Windows and takes a while: for example copy the whole `Many` folder and paste it into `FerryTest\Archive.zip` (open it like a folder first, as in S20). While Windows' own copy box is still working, open `FerryTest\Empty` in another Explorer window, copy `FerryTest-file1.txt` from `From`, and press **Ctrl+V** in `Empty`. If the zip paste finishes too fast, use more files or try again. | Explorer pastes into `Empty` normally (Windows' own paste). Ferry does not catch the key while Windows' paste is still running, and no Ferry window appears. Ferry catches Ctrl+V again once the zip paste is done. | |
+| **S54** | **A copy that finishes with problems (if seen).** Make one copy fail on purpose, with dummy files only. In `FerryTest\To` make sure `FerryTest-file1.txt` exists. In a PowerShell window run `$f = [IO.File]::Open("$env:USERPROFILE\Desktop\FerryTest\To\FerryTest-file1.txt", 'Open', 'ReadWrite', 'None')` (this keeps the file open and locked; adjust the path if your Desktop is elsewhere). Then copy `FerryTest-file1.txt` and `FerryTest-file2.txt` from `From`, press Ctrl+V in `To`, and choose **Replace** (tick "Apply to all remaining conflicts"). When the window finishes, run `$f.Close()` in PowerShell to release the file. If Windows lets the replace work anyway, or no failure shows up, write "not seen". | The window finishes with problems and says the files are listed below. The list shows each failed file as "name: reason" in plain words, up to 100 lines and then "and N more". Nothing about the log folder. The other file is copied. The helper log has no file names. | |
+| **S55** | **Light, dark and 200 % for the problems list.** With a problems list on screen (as in S54; if you could not cause one, write "not seen"), repeat once in **Light** and once in **Dark**, and once at **100 %** and once at **200 %** scaling (as in S30 and S31). | The list is readable in both modes, long lines wrap or scroll and are not cut off, the list scrolls when it is long, and nothing overlaps the buttons. | |
 
 ## Part 9: End: read the log
 
@@ -190,6 +193,7 @@ S35 hard drive: ___          S36 idle CPU ___ %, memory ___ MB
 S37 pass  S38 pass  S39 pass  S40 pass  S41 pass  S42 pass
 S43 pass  S44 pass  S45 pass  S46 pass  S47 pass  S48 pass  S49 pass
 S50 pass  S51 seen / not seen   S52 result or none installed
+S53 pass  S54 pass / not seen   S55 pass / not seen
 Hook timing lines: (paste them)
 Paste lines and fall-back lines: (paste them)
 Anything odd: ___

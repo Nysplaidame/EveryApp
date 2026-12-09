@@ -26,6 +26,10 @@ public class JobIntakeTests
     [InlineData(@"C:\a\f.txt", @"C:\b")]
     [InlineData(@"C:\a\f.txt", @"\\server\share\in")]
     [InlineData(@"C:\ab\f.txt", @"C:\a")]
+    [InlineData(@"X:\a\report..txt", @"X:\b")] // dots inside a name are fine; only a dot segment or a trailing dot is refused
+    [InlineData(@"X:\a\a.b", @"X:\b")]
+    [InlineData(@"X:\a\.hidden", @"X:\b")]
+    [InlineData(@"X:\a\f.txt", @"X:\b\v1.2.3")]
     public void Accepts(string source, string target)
     {
         var job = Job(target, source);

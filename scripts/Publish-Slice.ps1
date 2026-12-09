@@ -30,6 +30,17 @@ function Invoke-Publish {
     if ($LASTEXITCODE -ne 0) { throw "Publishing $Name failed with exit code $LASTEXITCODE." }
 }
 
+# A running helper holds its exe open, so the folder cannot be emptied. Never kill it: the user exits it from the tray.
+$outPrefix = ([IO.Path]::GetFullPath($out)).TrimEnd('\') + '\'
+$running = @(Get-Process -Name 'Ferry.Helper' -ErrorAction SilentlyContinue | Where-Object {
+        $path = $null
+        try { $path = $_.Path } catch { $path = $null }
+        $path -and $path.StartsWith($outPrefix, [StringComparison]::OrdinalIgnoreCase)
+    })
+if ($running.Count -gt 0) {
+    throw 'Exit Ferry from its tray icon first, then run this again.'
+}
+
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
