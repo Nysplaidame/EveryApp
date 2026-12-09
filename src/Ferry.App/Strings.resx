@@ -170,7 +170,16 @@
     <value>Moved 1 file</value>
   </data>
   <data name="ProblemsSentence" xml:space="preserve">
-    <value>{0}. {1}. Details are in the log.</value>
+    <value>{0}. {1}.</value>
+  </data>
+  <data name="ProblemsSentenceListed" xml:space="preserve">
+    <value>{0}. {1}. The files are listed below.</value>
+  </data>
+  <data name="ProblemItem" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="ProblemsMore" xml:space="preserve">
+    <value>and {0} more</value>
   </data>
   <data name="ProblemsAnd" xml:space="preserve">
     <value>{0} and {1}</value>

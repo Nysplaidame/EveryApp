@@ -130,6 +130,18 @@
                        Visibility="{Binding IsEnded, Converter={StaticResource Visible}}" AutomationProperties.LiveSetting="Assertive" />
         </Grid>
 
+        <!-- The files that failed, once the job has ended with problems -->
+        <ScrollViewer Grid.Row="5" MaxHeight="180" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" Focusable="False"
+                      Visibility="{Binding HasProblemItems, Converter={StaticResource Visible}}">
+            <ItemsControl ItemsSource="{Binding ProblemItems}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" Style="{StaticResource Dim}" ToolTip="{Binding}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
         <!-- Bottom buttons -->
         <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="SourceButton" TabIndex="2" Margin="0,0,8,0" Command="{Binding OpenSourceCommand}" />

@@ -130,8 +130,37 @@ public sealed class CopyJobViewModelTests : IDisposable
         Assert.False(vm.AutoClose);
         Assert.False(vm.IsComplete);
         Assert.Equal(
-            "Copied 1,240 files. 3 were skipped and 5 could not be copied. Details are in the log." + Environment.NewLine + LogFolder,
+            "Copied 1,240 files. 3 were skipped and 5 could not be copied. The files are listed below.",
             vm.FinishedText);
+        Assert.True(vm.HasProblemItems);
+        Assert.Equal(5, vm.ProblemItems.Count);
+        Assert.Equal(@"E:\Video\f0.mkv: Could not be read", vm.ProblemItems[0]);
+    }
+
+    [Fact]
+    public void The_problem_list_stops_at_100_and_counts_the_rest()
+    {
+        var vm = NewVm();
+        var problems = Enumerable.Range(0, 130).Select(i => new Problem($@"E:\v\f{i}.mkv", IoErrorKind.AccessDenied, "Could not be read")).ToArray();
+
+        vm.Finish(new CopyResult(10, 0, 130, problems, [], true) { MoreProblems = 20 });
+
+        Assert.Equal(101, vm.ProblemItems.Count);
+        Assert.Equal("and 50 more", vm.ProblemItems[100]);
+        Assert.Equal(@"E:\v\f99.mkv: Could not be read", vm.ProblemItems[99]);
+    }
+
+    [Fact]
+    public void Without_listed_problems_the_text_does_not_point_at_a_list()
+    {
+        var vm = NewVm();
+
+        vm.Finish(Result(1, skipped: 1));
+
+        Assert.False(vm.HasProblemItems);
+        Assert.Empty(vm.ProblemItems);
+        Assert.DoesNotContain("below", vm.FinishedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("log", vm.FinishedText, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -142,7 +171,7 @@ public sealed class CopyJobViewModelTests : IDisposable
         vm.Finish(Result(1, skipped: 1));
 
         Assert.Equal(JobState.FinishedWithProblems, vm.State);
-        Assert.StartsWith("Copied 1 file. 1 was skipped. Details are in the log.", vm.FinishedText, StringComparison.Ordinal);
+        Assert.Equal("Copied 1 file. 1 was skipped.", vm.FinishedText);
     }
 
     [Fact]

@@ -63,17 +63,12 @@ public static class JobIntake
             return false;
         }
 
-        if (path.StartsWith(@"\\", StringComparison.Ordinal))
+        bool unc = path.StartsWith(@"\\", StringComparison.Ordinal);
+        if (unc)
         {
             // \\?\, \\.\ and \??\ are device forms; a UNC path needs a real server and share name.
             string[] parts = path[2..].Split('\\');
             if (parts.Length < 2 || !IsName(parts[0]) || !IsName(parts[1]))
-            {
-                return false;
-            }
-
-            // \\anyserver\pipe\x and \\anyserver\mailslot\x reach named pipes and mailslots, not files.
-            if (parts[1].Equals("pipe", StringComparison.OrdinalIgnoreCase) || parts[1].Equals("mailslot", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
@@ -83,7 +78,7 @@ public static class JobIntake
             return false;
         }
 
-        if (HasBadChars(path))
+        if (HasBadChars(path) || HasUnsafeSegment(path, unc ? 2 : 3) || (unc && IsPipeShare(path)))
         {
             return false;
         }
@@ -94,10 +89,60 @@ public static class JobIntake
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException)
         {
+            full = string.Empty;
+            return false;
+        }
+
+        // Checked again on the normalised path, which is what the copy uses.
+        if (full.StartsWith(@"\\", StringComparison.Ordinal) && IsPipeShare(full))
+        {
+            full = string.Empty;
             return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Refuses "." and ".." segments (the helper only sends full paths from the shell, so a real job has none) and any segment that ends in a
+    /// dot or a space, which Windows trims, so "pipe." would reach the same place as "pipe". A single empty last segment is the trailing slash.
+    /// </summary>
+    private static bool HasUnsafeSegment(string path, int start)
+    {
+        string[] segments = path[start..].Split('\\');
+        for (int i = 0; i < segments.Length; i++)
+        {
+            string segment = segments[i];
+            if (segment.Length == 0)
+            {
+                if (i == segments.Length - 1)
+                {
+                    continue;
+                }
+
+                return true;
+            }
+
+            if (segment[^1] is '.' or ' ')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>\\anyserver\pipe\x and \\anyserver\mailslot\x reach named pipes and mailslots, not files.</summary>
+    private static bool IsPipeShare(string uncPath)
+    {
+        string[] parts = uncPath[2..].Split('\\');
+        if (parts.Length < 2)
+        {
+            return true;
+        }
+
+        string share = parts[1].TrimEnd('.', ' ');
+        return share.Equals("pipe", StringComparison.OrdinalIgnoreCase) || share.Equals("mailslot", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsName(string part) => part.Length > 0 && part != "?" && part != ".";

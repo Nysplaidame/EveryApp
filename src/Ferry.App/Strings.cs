@@ -114,6 +114,12 @@ internal static class Strings
 
     public static string ProblemsSentence => Get(nameof(ProblemsSentence));
 
+    public static string ProblemsSentenceListed => Get(nameof(ProblemsSentenceListed));
+
+    public static string ProblemItem => Get(nameof(ProblemItem));
+
+    public static string ProblemsMore => Get(nameof(ProblemsMore));
+
     public static string ProblemsAnd => Get(nameof(ProblemsAnd));
 
     public static string SkippedMany => Get(nameof(SkippedMany));

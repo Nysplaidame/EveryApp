@@ -26,13 +26,13 @@ public enum JobState
 /// </summary>
 public sealed class CopyJobViewModel : INotifyPropertyChanged
 {
+    private const int MaxProblemItems = 100;
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
     private readonly CopyMode _mode;
     private readonly string _target;
     private readonly PauseGate _pause;
     private readonly CancellationTokenSource _cancel;
-    private readonly string _logFolder;
     private readonly IFolderOpener _opener;
     private readonly TimeProvider _time;
     private readonly RelayCommand _pauseCommand;
@@ -65,7 +65,6 @@ public sealed class CopyJobViewModel : INotifyPropertyChanged
         _target = target;
         _pause = pause;
         _cancel = cancel;
-        _logFolder = logFolder;
         _opener = opener;
         _time = time ?? TimeProvider.System;
         SourceFolder = CommonParent(sources);
@@ -169,6 +168,14 @@ public sealed class CopyJobViewModel : INotifyPropertyChanged
     /// <summary>The closing sentence once the job has ended (empty while it runs). Problems add where the log is.</summary>
     public string FinishedText { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// The items that failed, as "name: reason" (at most <see cref="MaxProblemItems"/>, then "and N more"). The log keeps no file names, so
+    /// this is where a person finds out which files to look at. Empty unless the job finished with problems.
+    /// </summary>
+    public IReadOnlyList<string> ProblemItems { get; private set; } = [];
+
+    public bool HasProblemItems => ProblemItems.Count > 0;
+
     /// <summary>True only for a clean finish: the window closes itself 4 seconds later.</summary>
     public bool AutoClose => State == JobState.Finished;
 
@@ -265,8 +272,26 @@ public sealed class CopyJobViewModel : INotifyPropertyChanged
             1 => parts[0],
             _ => ProgressText.Format(Strings.ProblemsAnd, parts[0], parts[1]),
         };
-        var sentence = ProgressText.Format(Strings.ProblemsSentence, DoneTitle(result.Copied), what);
-        End(JobState.FinishedWithProblems, sentence + Environment.NewLine + _logFolder);
+        ProblemItems = ListProblems(result);
+        var sentence = ProgressText.Format(HasProblemItems ? Strings.ProblemsSentenceListed : Strings.ProblemsSentence, DoneTitle(result.Copied), what);
+        End(JobState.FinishedWithProblems, sentence);
+    }
+
+    private static List<string> ListProblems(CopyResult result)
+    {
+        var items = new List<string>(Math.Min(result.Problems.Count, MaxProblemItems) + 1);
+        foreach (var problem in result.Problems.Take(MaxProblemItems))
+        {
+            items.Add(ProgressText.Format(Strings.ProblemItem, problem.Path, problem.Message));
+        }
+
+        int more = Math.Max(0, result.Problems.Count - MaxProblemItems) + result.MoreProblems;
+        if (items.Count > 0 && more > 0)
+        {
+            items.Add(ProgressText.Format(Strings.ProblemsMore, ProgressText.Count(more)));
+        }
+
+        return items;
     }
 
     /// <summary>The engine stopped with an unexpected error, or the job could not start.</summary>

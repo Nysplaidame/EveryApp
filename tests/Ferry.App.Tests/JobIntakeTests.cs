@@ -40,12 +40,35 @@ public class JobIntakeTests
     [Fact]
     public void Accepted_job_carries_the_normalised_paths_that_were_checked()
     {
-        var job = Job(@"C:\b\new\..\", @"C:\a\.\f.txt", @"C:\a\sub\..\g.txt");
+        var job = Job(@"C:\b\", @"C:\a\f.txt", @"\\server\share\g\");
 
         var accepted = Assert.IsType<IntakeResult.Accepted>(JobIntake.Check(job));
 
-        Assert.Equal([@"C:\a\f.txt", @"C:\a\g.txt"], accepted.Job.Sources);
+        Assert.Equal([@"C:\a\f.txt", @"\\server\share\g"], accepted.Job.Sources);
         Assert.Equal(@"C:\b", accepted.Job.Target);
+    }
+
+    [Theory]
+    [InlineData(@"C:\b\new\..\")]
+    [InlineData(@"C:\a\.\f.txt")]
+    [InlineData(@"C:\a\sub\..\g.txt")]
+    [InlineData(@"C:\a\..")]
+    [InlineData(@"C:\..\a")]
+    [InlineData(@"\\s\x\..\pipe\y")]
+    [InlineData(@"\\s\pipe.\y")]
+    [InlineData(@"\\s\pipe \y")]
+    [InlineData(@"\\s\mailslot.\y")]
+    [InlineData(@"\\S\PIPE\x")]
+    [InlineData(@"\\127.0.0.1\pipe\x")]
+    [InlineData(@"\\server\share\x\.\y")]
+    [InlineData(@"\\server\share\x\..\y")]
+    [InlineData(@"C:\a\name.\f")]
+    [InlineData(@"C:\a\name \f")]
+    [InlineData(@"C:\a\f.txt.")]
+    public void Dot_segments_trailing_dots_and_pipe_shares_are_refused_in_either_position(string bad)
+    {
+        Assert.IsType<IntakeResult.Refused>(JobIntake.Check(Job(@"C:\target", bad)));
+        Assert.IsType<IntakeResult.Refused>(JobIntake.Check(Job(bad, @"C:\a\f.txt")));
     }
 
     [Fact]
