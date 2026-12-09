@@ -18,6 +18,7 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
     private const int OpenAttempts = 5;
     private const int OpenRetryMs = 10;
     private const uint CfHdrop = 15; // PInvoke.CF_HDROP
+    private const long MaxListBytes = HandoffCodec.MaxFrameBytes - 64 * 1024; // headroom for the rest of the job
 
     private static readonly uint PreferredDropEffectFormat = RegisterFormat();
 
@@ -25,16 +26,24 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
 
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _ready = new(false);
-    private uint _threadId;
+    private volatile uint _threadId;
+    private volatile bool _started;       // the window and the clipboard listener are up
+    private volatile bool _stopRequested; // Dispose ran: do not enter (or leave) the message loop
+    private int _disposed;
     private nint _hwnd;
     private long _opens;
     private volatile ClipboardSnapshot? _snapshot;
 
+    /// <summary>Starts the watcher thread. Throws if the window or the clipboard listener cannot be set up in time.</summary>
     public ClipboardWatcher()
     {
         _thread = new Thread(Run) { IsBackground = true, Name = "Ferry clipboard watcher" };
         _thread.Start();
-        _ready.Wait(TimeSpan.FromSeconds(5));
+        if (!_ready.Wait(TimeSpan.FromSeconds(5)) || !_started)
+        {
+            Dispose(); // stop the thread and release everything before reporting the failure
+            throw new InvalidOperationException("The clipboard watcher could not start.");
+        }
     }
 
     /// <summary>Latest snapshot, or null if none yet. A lock-free read, safe from the keyboard hook.</summary>
@@ -48,9 +57,12 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
 
     public void Dispose()
     {
-        if (_threadId != 0) PInvoke.PostThreadMessage(_threadId, PInvoke.WM_QUIT, default, default);
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return; // once only: the thread id may be reused afterwards
+        _stopRequested = true;
+        uint id = _threadId;
+        if (id != 0 && _thread.IsAlive) PInvoke.PostThreadMessage(id, PInvoke.WM_QUIT, default, default);
         _thread.Join(TimeSpan.FromSeconds(3));
-        _ready.Dispose();
+        if (!_thread.IsAlive) _ready.Dispose(); // a thread that never stopped may still touch it: leave it to the finalizer
     }
 
     private static uint RegisterFormat()
@@ -60,47 +72,53 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
 
     private void Run()
     {
-        const string ClassName = "FerryHelperClipboardWatcher";
+        // A class name of its own for every watcher: a second watcher, or one started while an old thread is still
+        // winding down, must not collide with it.
+        string className = "FerryHelperClipboardWatcher." + Guid.NewGuid().ToString("N");
         _threadId = PInvoke.GetCurrentThreadId();
         t_current = this;
         HMODULE module = PInvoke.GetModuleHandle((PCWSTR)null);
         bool registered = false;
         HWND hwnd = default;
-        fixed (char* className = ClassName)
+        try
         {
-            var wc = new WNDCLASSEXW
+            fixed (char* name = className)
             {
-                cbSize = (uint)sizeof(WNDCLASSEXW),
-                lpfnWndProc = &WndProc,
-                hInstance = module,
-                lpszClassName = className,
-            };
-            registered = PInvoke.RegisterClassEx(in wc) != 0;
-            if (registered)
-            {
-                hwnd = PInvoke.CreateWindowEx(0, className, default, 0, 0, 0, 0, 0, HWND.HWND_MESSAGE, default, module, null);
-            }
-
-            if (!hwnd.IsNull && PInvoke.AddClipboardFormatListener(hwnd))
-            {
-                _hwnd = hwnd;
-                TakeSnapshot(); // the clipboard may already hold files copied before the helper started
-                _ready.Set();
-
-                while (PInvoke.GetMessage(out MSG msg, default, 0, 0) > 0)
+                var wc = new WNDCLASSEXW
                 {
-                    PInvoke.TranslateMessage(in msg);
-                    PInvoke.DispatchMessage(in msg);
+                    cbSize = (uint)sizeof(WNDCLASSEXW),
+                    lpfnWndProc = &WndProc,
+                    hInstance = module,
+                    lpszClassName = name,
+                };
+                registered = PInvoke.RegisterClassEx(in wc) != 0;
+                if (registered)
+                {
+                    hwnd = PInvoke.CreateWindowEx(0, name, default, 0, 0, 0, 0, 0, HWND.HWND_MESSAGE, default, module, null);
                 }
-                PInvoke.RemoveClipboardFormatListener(hwnd);
-            }
-            else
-            {
-                _ready.Set();
-            }
 
-            if (!hwnd.IsNull) PInvoke.DestroyWindow(hwnd);
-            if (registered) PInvoke.UnregisterClass(className, module);
+                if (!hwnd.IsNull && PInvoke.AddClipboardFormatListener(hwnd))
+                {
+                    _hwnd = hwnd;
+                    TakeSnapshot(); // the clipboard may already hold files copied before the helper started
+                    _started = true;
+                    _ready.Set();
+
+                    while (!_stopRequested && PInvoke.GetMessage(out MSG msg, default, 0, 0) > 0)
+                    {
+                        PInvoke.TranslateMessage(in msg);
+                        PInvoke.DispatchMessage(in msg);
+                    }
+                    PInvoke.RemoveClipboardFormatListener(hwnd);
+                }
+
+                if (!hwnd.IsNull) PInvoke.DestroyWindow(hwnd);
+                if (registered) PInvoke.UnregisterClass(name, module);
+            }
+        }
+        finally
+        {
+            try { _ready.Set(); } catch (ObjectDisposedException) { /* the constructor gave up and cleaned up */ }
         }
     }
 
@@ -201,14 +219,41 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
         if (count <= 0 || count > HandoffCodec.MaxSources) return false;
 
         var list = new List<string>((int)count);
+        long estimate = 0;
         for (int i = 0; i < count; i++)
         {
             string? path = getPath(i);
             if (string.IsNullOrEmpty(path) || path.Length > HandoffCodec.MaxPathChars || !IsWellFormed(path)) return false;
+
+            // Keep the whole list within one job frame (with room for the rest of the job), so it can always be handed over.
+            estimate += EstimateJsonBytes(path);
+            if (estimate > MaxListBytes) return false;
             list.Add(path);
         }
         paths = list;
         return true;
+    }
+
+    /// <summary>
+    /// A tight upper bound on what one path adds to the hand-off JSON: its UTF-8 bytes, one extra for each backslash or
+    /// quote (escaped), six extra for each control character, and 4 for the two quotes, the comma and spacing.
+    /// </summary>
+    internal static long EstimateJsonBytes(string path)
+    {
+        long bytes = 4;
+        foreach (char c in path)
+        {
+            if (c < 0x80)
+            {
+                bytes += 1;
+                if (c == (char)0x5C || c == (char)0x22) bytes += 1; // backslash, quote
+                else if (c < 0x20) bytes += 6;
+            }
+            else if (c < 0x800) bytes += 2;
+            else if (char.IsSurrogate(c)) bytes += 2; // a well-formed pair is 4 bytes: 2 per half
+            else bytes += 3;
+        }
+        return bytes;
     }
 
     private static bool IsWellFormed(string s)

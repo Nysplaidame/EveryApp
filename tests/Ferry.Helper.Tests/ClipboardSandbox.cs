@@ -74,8 +74,24 @@ internal sealed class ClipboardSandbox : IDisposable
     }
 
 #pragma warning disable CA1822 // instance methods on purpose: a test only writes to the clipboard while it holds a sandbox
-    public void SetFiles(IEnumerable<string> paths, int effect) =>
-        RunPowerShell(SetScript, string.Join('\n', paths), null, effect);
+    public void SetFiles(IEnumerable<string> paths, int effect)
+    {
+        // Watchers read the clipboard the moment it changes, and Windows allows one reader at a time, so a write can lose
+        // the race. Try again a few times.
+        string list = string.Join('\n', paths);
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                RunPowerShell(SetScript, list, null, effect);
+                return;
+            }
+            catch (InvalidOperationException) when (attempt < 4)
+            {
+                Thread.Sleep(200);
+            }
+        }
+    }
 
     public void SetText(string text) => RunPowerShell(SetScript, null, text, null);
 

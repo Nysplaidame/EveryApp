@@ -37,7 +37,7 @@ internal static class ForegroundProbe
 
         uint pid;
         uint thread = PInvoke.GetWindowThreadProcessId(fg, &pid);
-        bool trusted = cache.IsTrusted(pid);
+        bool trusted = cache.IsTrusted(pid, (nint)fg.Value);
 
         HWND focus = default;
         var info = new GUITHREADINFO { cbSize = (uint)sizeof(GUITHREADINFO) };

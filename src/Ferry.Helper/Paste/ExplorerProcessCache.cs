@@ -1,102 +1,121 @@
 using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
+using Windows.Win32.Foundation;
 using Windows.Win32.Security;
 using Windows.Win32.System.Threading;
 
 namespace Ferry.Helper.Paste;
 
 /// <summary>
-/// Says whether a process id belongs to the real, non-elevated Explorer (<c>%WINDIR%\explorer.exe</c>). The answer is
-/// cached per process id together with the process creation time, so a reused id is looked at again.
+/// Says whether the foreground window belongs to the real, non-elevated Explorer (<c>%WINDIR%\explorer.exe</c>).
+/// The verdict is remembered for the last (process id, top-level window) pair, so the usual paste key press costs two
+/// integer compares: no process is opened and nothing is allocated. The process is looked at again only when the
+/// process id or the window changes. A window handle belongs to one process for its whole life, and the verdict
+/// is worked out from a single process handle, so a reused process id cannot carry a stale verdict to a new process.
 /// Any doubt (cannot open the process, cannot read its image or token) means "not trusted".
+/// <para>Only the keyboard hook thread calls this, so there are no locks.</para>
 /// </summary>
-internal sealed class ExplorerProcessCache
+internal sealed partial class ExplorerProcessCache
 {
-    private const int MaxEntries = 256;
-
     private static readonly string ExplorerPath =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
-    private readonly Func<uint, ulong?> _creationTime;
     private readonly Func<uint, bool> _evaluate;
-    private readonly Dictionary<uint, (ulong Created, bool Trusted)> _cache = [];
-    private readonly object _gate = new();
+    private bool _hasLast;
+    private uint _lastPid;
+    private nint _lastWindow;
+    private bool _lastTrusted;
 
-    public ExplorerProcessCache() : this(CreationTimeOf, Evaluate)
+    public ExplorerProcessCache() : this(Evaluate)
     {
     }
 
-    /// <summary>Test seam: the process creation time (null = cannot open) and the full check.</summary>
-    internal ExplorerProcessCache(Func<uint, ulong?> creationTime, Func<uint, bool> evaluate)
-    {
-        _creationTime = creationTime;
-        _evaluate = evaluate;
-    }
+    /// <summary>Test seam: the full check for a process id.</summary>
+    internal ExplorerProcessCache(Func<uint, bool> evaluate) => _evaluate = evaluate;
 
-    public bool IsTrusted(uint pid)
+    public bool IsTrusted(uint pid, nint window)
     {
         if (pid == 0) return false;
-        ulong? created = _creationTime(pid);
-        if (created is null) return false;
-
-        lock (_gate)
-        {
-            if (_cache.TryGetValue(pid, out var hit) && hit.Created == created.Value) return hit.Trusted;
-        }
+        if (_hasLast && pid == _lastPid && window == _lastWindow) return _lastTrusted;
 
         bool trusted = _evaluate(pid);
-        lock (_gate)
-        {
-            if (_cache.Count >= MaxEntries) _cache.Clear();
-            _cache[pid] = (created.Value, trusted);
-        }
+        _lastPid = pid;
+        _lastWindow = window;
+        _lastTrusted = trusted;
+        _hasLast = true;
         return trusted;
     }
 
-    private static unsafe ulong? CreationTimeOf(uint pid)
-    {
-        using SafeFileHandle? process = OpenLimited(pid);
-        if (process is null) return null;
-        if (!PInvoke.GetProcessTimes(process, out var created, out _, out _, out _)) return null;
-        return ((ulong)(uint)created.dwHighDateTime << 32) | (uint)created.dwLowDateTime;
-    }
-
+    /// <summary>One <c>OpenProcess</c>: creation time, image path and token are all read from the same handle.</summary>
     private static unsafe bool Evaluate(uint pid)
     {
-        using SafeFileHandle? process = OpenLimited(pid);
-        if (process is null) return false;
-
-        // Full image path, compared with %WINDIR%\explorer.exe.
-        Span<char> buffer = stackalloc char[1024];
-        uint size = (uint)buffer.Length;
-        if (!PInvoke.QueryFullProcessImageName(process, PROCESS_NAME_FORMAT.PROCESS_NAME_WIN32, buffer, ref size)) return false;
-        if (!buffer[..(int)size].Equals(ExplorerPath, StringComparison.OrdinalIgnoreCase)) return false;
-
-        // An elevated Explorer is not trusted: the helper never works across the elevation boundary.
-        if (!PInvoke.OpenProcessToken(process, TOKEN_ACCESS_MASK.TOKEN_QUERY, out SafeFileHandle token)) return false;
-        using (token)
-        {
-            TOKEN_ELEVATION elevation = default;
-            if (!PInvoke.GetTokenInformation(token, TOKEN_INFORMATION_CLASS.TokenElevation, &elevation,
-                    (uint)sizeof(TOKEN_ELEVATION), out _)) return false;
-            return elevation.TokenIsElevated == 0;
-        }
-    }
-
-    /// <summary>Opens a process for limited queries. Null when it cannot be opened.</summary>
-    private static SafeFileHandle? OpenLimited(uint pid)
-    {
+        HANDLE process;
         try
         {
-            SafeFileHandle h = PInvoke.OpenProcess_SafeHandle(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
-            if (!h.IsInvalid) return h;
-            h.Dispose();
+            process = PInvoke.OpenProcess(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         }
         catch (Exception)
         {
-            // fall through: not openable
+            return false;
         }
-        return null;
+        if (process.IsNull) return false;
+
+        try
+        {
+            ulong created = 0, exited = 0, kernel = 0, user = 0; // FILETIME is 64 bits
+            // Proves this handle is a live process (not a leftover id); the image and token below come from the same handle.
+            if (Raw.GetProcessTimes((nint)process.Value, &created, &exited, &kernel, &user) == 0) return false;
+            if (exited != 0) return false; // already exited
+
+            // Full image path, compared with %WINDIR%\explorer.exe.
+            Span<char> buffer = stackalloc char[1024];
+            uint size = (uint)buffer.Length;
+            if (!QueryImage((nint)process.Value, buffer, ref size)) return false;
+            if (!buffer[..(int)size].Equals(ExplorerPath, StringComparison.OrdinalIgnoreCase)) return false;
+
+            // An elevated Explorer is not trusted: the helper never works across the elevation boundary.
+            if (Raw.OpenProcessToken((nint)process.Value, 0x0008 /* TOKEN_QUERY */, out nint token) == 0) return false;
+            try
+            {
+                TOKEN_ELEVATION elevation = default;
+                if (Raw.GetTokenInformation(token, 20 /* TokenElevation */, &elevation,
+                        (uint)sizeof(TOKEN_ELEVATION), out _) == 0) return false;
+                return elevation.TokenIsElevated == 0;
+            }
+            finally
+            {
+                PInvoke.CloseHandle(new HANDLE(token));
+            }
+        }
+        finally
+        {
+            PInvoke.CloseHandle(process);
+        }
+    }
+
+    private static unsafe bool QueryImage(nint process, Span<char> buffer, ref uint size)
+    {
+        fixed (char* p = buffer)
+        fixed (uint* sz = &size)
+        {
+            return Raw.QueryFullProcessImageNameW(process, 0 /* PROCESS_NAME_WIN32 */, p, sz) != 0;
+        }
+    }
+
+    // The generated bindings only offer SafeHandle overloads for these four calls. A SafeHandle allocates, and this
+    // check runs from the keyboard hook thread, so they are bound by hand on a plain handle value.
+    private static unsafe partial class Raw
+    {
+        [LibraryImport("kernel32.dll")]
+        internal static partial int GetProcessTimes(nint process, ulong* creation, ulong* exit, ulong* kernel, ulong* user);
+
+        [LibraryImport("kernel32.dll")]
+        internal static partial int QueryFullProcessImageNameW(nint process, uint flags, char* name, uint* size);
+
+        [LibraryImport("advapi32.dll")]
+        internal static partial int OpenProcessToken(nint process, uint access, out nint token);
+
+        [LibraryImport("advapi32.dll")]
+        internal static partial int GetTokenInformation(nint token, int infoClass, void* info, uint length, out uint returned);
     }
 }

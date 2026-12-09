@@ -61,6 +61,35 @@ public class ClipboardWatcherTests
         Assert.Equal(opensBefore, watcher.OpenCount);
     }
 
+    [Fact, Trait("Category", "Machine")]
+    public void Two_watchers_both_get_a_snapshot()
+    {
+        string a = Path.Combine(Path.GetTempPath(), "ferry-clip-c-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(a, "a");
+        try
+        {
+            using var sandbox = new ClipboardSandbox();
+            using var first = new ClipboardWatcher();
+            using var second = new ClipboardWatcher(); // overlaps the first: its window class must not clash
+            sandbox.SetFiles([a], effect: 2);
+
+            var s1 = WaitFor(first, s => s.Paths.Count == 1);
+            var s2 = WaitFor(second, s => s.Paths.Count == 1);
+
+            Assert.Equal([a], s1?.Paths);
+            Assert.Equal([a], s2?.Paths);
+
+            first.Dispose();
+            first.Dispose(); // a second Dispose does nothing
+            using var third = new ClipboardWatcher(); // one after another works too
+            Assert.Equal([a], WaitFor(third, s => s.Paths.Count == 1)?.Paths);
+        }
+        finally
+        {
+            File.Delete(a);
+        }
+    }
+
     [Fact]
     public void Oversized_drop_list_gives_empty_snapshot()
     {
@@ -87,5 +116,29 @@ public class ClipboardWatcherTests
         // At the limits, and a valid surrogate pair, are fine.
         Assert.True(ClipboardWatcher.TryBuildPaths(2, i => i == 0 ? new string('a', HandoffCodec.MaxPathChars) : "pair😀", out var ok));
         Assert.Equal(2, ok.Count);
+
+        // Total size: a list that would not fit one job frame is refused even though every path is within its own limit.
+        string longPath = new('a', 300);
+        Assert.False(ClipboardWatcher.TryBuildPaths(60_000, _ => longPath, out var tooBig)); // about 18 MB of paths
+        Assert.Empty(tooBig);
+        string maxPath = new('a', HandoffCodec.MaxPathChars);
+        Assert.False(ClipboardWatcher.TryBuildPaths(HandoffCodec.MaxSources, _ => maxPath, out var hostile));
+        Assert.Empty(hostile);
+
+        // Tens of thousands of long paths still fit.
+        Assert.True(ClipboardWatcher.TryBuildPaths(50_000, _ => longPath, out var many));
+        Assert.Equal(50_000, many.Count);
+    }
+
+    [Fact]
+    public void Json_size_estimate_counts_bytes_escapes_and_quotes()
+    {
+        Assert.Equal(4 + 3, ClipboardWatcher.EstimateJsonBytes("abc"));
+        Assert.Equal(4 + 2 + 1, ClipboardWatcher.EstimateJsonBytes("a\\"));          // backslash: one extra
+        Assert.Equal(4 + 2 + 1, ClipboardWatcher.EstimateJsonBytes("a\""));          // quote: one extra
+        Assert.Equal(4 + 1 + 6, ClipboardWatcher.EstimateJsonBytes("\u0001"));       // control char: six extra
+        Assert.Equal(4 + 2, ClipboardWatcher.EstimateJsonBytes("\u00e9"));           // two UTF-8 bytes
+        Assert.Equal(4 + 3, ClipboardWatcher.EstimateJsonBytes("\u20ac"));           // three UTF-8 bytes
+        Assert.Equal(4 + 4, ClipboardWatcher.EstimateJsonBytes("\U0001F600"));       // surrogate pair: four bytes
     }
 }

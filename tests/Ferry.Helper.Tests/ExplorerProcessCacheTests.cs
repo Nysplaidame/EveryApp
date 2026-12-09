@@ -8,34 +8,46 @@ public class ExplorerProcessCacheTests
     public void Non_explorer_process_is_not_trusted()
     {
         var cache = new ExplorerProcessCache();
-        Assert.False(cache.IsTrusted((uint)Environment.ProcessId));
+        Assert.False(cache.IsTrusted((uint)Environment.ProcessId, 0x1234));
     }
 
     [Fact]
-    public void Process_that_cannot_be_opened_is_not_trusted()
+    public void Process_id_zero_is_not_trusted_and_not_checked()
     {
-        var cache = new ExplorerProcessCache(_ => null, _ => true);
-        Assert.False(cache.IsTrusted(1234));
+        int evaluations = 0;
+        var cache = new ExplorerProcessCache(_ => { evaluations++; return true; });
+        Assert.False(cache.IsTrusted(0, 0x10));
+        Assert.Equal(0, evaluations);
     }
 
     [Fact]
-    public void Reused_pid_is_rechecked()
+    public void Repeated_call_for_same_process_and_window_does_not_look_again()
     {
-        ulong created = 100;
+        int evaluations = 0;
+        var cache = new ExplorerProcessCache(_ => { evaluations++; return true; });
+
+        for (int i = 0; i < 100; i++) Assert.True(cache.IsTrusted(42, 0x100));
+
+        Assert.Equal(1, evaluations);
+    }
+
+    [Fact]
+    public void Changed_window_or_process_is_looked_at_again()
+    {
         int evaluations = 0;
         bool answer = true;
-        var cache = new ExplorerProcessCache(_ => created, _ => { evaluations++; return answer; });
+        var cache = new ExplorerProcessCache(_ => { evaluations++; return answer; });
 
-        Assert.True(cache.IsTrusted(42));
-        Assert.True(cache.IsTrusted(42));
-        Assert.Equal(1, evaluations); // same creation time: cached
-
-        created = 200; // the pid now belongs to a different process
+        Assert.True(cache.IsTrusted(42, 0x100));
         answer = false;
-        Assert.False(cache.IsTrusted(42));
+        Assert.False(cache.IsTrusted(42, 0x200)); // another window of the same id
         Assert.Equal(2, evaluations);
-        Assert.False(cache.IsTrusted(42));
+        Assert.False(cache.IsTrusted(42, 0x200));
         Assert.Equal(2, evaluations);
+
+        answer = true;
+        Assert.True(cache.IsTrusted(43, 0x200)); // same window value, different process id
+        Assert.Equal(3, evaluations);
     }
 
     [Fact]
