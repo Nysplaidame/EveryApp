@@ -50,6 +50,8 @@ public class PasteCoordinatorTests
         public int FindCalls;
         /// <summary>The worker's clock (Stopwatch ticks). Presses are stamped with it, so by default none is old.</summary>
         public long Clock = 1_000_000;
+        /// <summary>When set, reading the clock throws: an exception that escapes Handle's own catch.</summary>
+        public bool ClockFails;
         public Func<LaunchResult> LaunchResult { get; set; } = () => new LaunchResult(LaunchOutcome.FallBack, "the copy window could not be started", Task.FromResult<HandoffReply?>(null));
         /// <summary>The fake target's file-system path; null is a virtual folder (like This PC).</summary>
         public string? TargetPath { get; set; }
@@ -67,7 +69,7 @@ public class PasteCoordinatorTests
                 _log)
             {
                 FindTarget = _ => { Interlocked.Increment(ref FindCalls); return PasteTargetHandle.Fake(TargetPath); },
-                Now = () => Clock,
+                Now = () => ClockFails ? throw new InvalidOperationException("C:\\secret\\path") : Clock,
                 ClipboardSequence = () => CurrentSequence,
                 RunStockPaste = (_, _, _, _) => { Interlocked.Increment(ref StockCalls); return StockResult; },
             };
@@ -77,6 +79,20 @@ public class PasteCoordinatorTests
         {
             var snapshot = new ClipboardSnapshot(snapshotSequence, [Path.Combine(Path.GetTempPath(), "a.txt")], 1);
             Queue.TryEnqueue(new PasteRequest { Kind = ForegroundKind.ExplorerWindow, Snapshot = snapshot, QueuedAt = Clock });
+        }
+
+        /// <summary>Everything the log has written so far.</summary>
+        public string LogText()
+        {
+            _log.FlushNow();
+            var text = new System.Text.StringBuilder();
+            foreach (string file in Directory.EnumerateFiles(_logDirectory))
+            {
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                text.Append(reader.ReadToEnd());
+            }
+            return text.ToString();
         }
 
         public void Dispose()
@@ -235,5 +251,18 @@ public class PasteCoordinatorTests
         rig.Coordinator.Drain();
 
         Assert.False(rig.Coordinator.Busy);
+    }
+
+    [Fact]
+    public void A_wake_that_throws_is_logged_by_type_without_the_message()
+    {
+        using var rig = new Rig { ClockFails = true };
+        rig.Press(5);
+
+        rig.Coordinator.OnWake(); // must not throw: the window procedure is native code's caller
+
+        string log = rig.LogText();
+        Assert.Contains("ERR paste worker: unexpected error: InvalidOperationException", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", log, StringComparison.Ordinal);
     }
 }

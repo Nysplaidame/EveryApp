@@ -238,15 +238,20 @@ internal sealed unsafe class PasteCoordinator : IDisposable
     /// <summary>
     /// A wake can be dispatched inside a modal loop while a press is being handled (that is the point of the window:
     /// it is not lost). The drain that is already running picks the new press up when the current one ends, so a
-    /// nested wake does nothing.
+    /// nested wake does nothing. Nothing escapes it: the caller is a window procedure, so an exception is logged here
+    /// (type and HRESULT only, no message, so no paths). Internal for tests.
     /// </summary>
-    private void OnWake()
+    internal void OnWake()
     {
         if (_draining) return;
         _draining = true;
         try
         {
             Drain();
+        }
+        catch (Exception ex)
+        {
+            _log.Error("paste worker: unexpected error", ex);
         }
         finally
         {
