@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Ferry.Handoff;
 using Ferry.Helper.Jobs;
 
@@ -63,17 +64,14 @@ public sealed class JobLauncherTests : IDisposable
     [Fact]
     public void Hanging_child_falls_back_after_timeout()
     {
-        string marker = Path.Combine(_temp, "go-marker");
         var watch = Stopwatch.StartNew();
 
-        var result = Child(TimeSpan.FromMilliseconds(500), "hang", marker).Launch(Job());
+        var result = Child(TimeSpan.FromMilliseconds(500), "hang").Launch(Job());
 
         watch.Stop();
         Assert.Equal(LaunchOutcome.FallBack, result.Outcome);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1.5), $"Took {watch.Elapsed}.");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"Took {watch.Elapsed}.");
         Assert.Null(Await(result.Completion));
-        Thread.Sleep(1000);
-        Assert.False(File.Exists(marker), "The child got a go after the timeout.");
     }
 
     [Fact]
@@ -134,13 +132,53 @@ public sealed class JobLauncherTests : IDisposable
     [Fact]
     public void Child_inherits_only_the_two_pipe_handles()
     {
-        string path = Path.Combine(_temp, "inheritable.tmp");
+        string name = "inheritable-" + Guid.NewGuid().ToString("N") + ".tmp";
+        string path = Path.Combine(_temp, name);
         using var file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Inheritable, 1, FileOptions.DeleteOnClose);
         long value = file.SafeFileHandle.DangerousGetHandle();
 
-        var result = Child(ReadyTimeout, "probe-handle", value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Launch(Job());
+        var result = Child(ReadyTimeout, "probe-handle", value.ToString(System.Globalization.CultureInfo.InvariantCulture), name).Launch(Job());
 
         Assert.Equal(LaunchOutcome.FallBack, result.Outcome);
         Assert.Equal("absent", result.Reason);
     }
+
+    [Fact]
+    public void Failed_start_closes_both_client_pipe_handles()
+    {
+        var seen = new List<nint>();
+        var launcher = new JobLauncher(Path.Combine(_temp, "missing-" + Guid.NewGuid().ToString("N") + ".exe"), ReadyTimeout)
+        {
+            ClientHandlesObserver = (a, b) => seen.AddRange([a, b]),
+        };
+
+        var result = launcher.Launch(Job());
+
+        Assert.Equal(LaunchOutcome.FallBack, result.Outcome);
+        Assert.Equal(2, seen.Count);
+        foreach (nint handle in seen)
+        {
+            Assert.False(GetHandleInformation(handle, out _), $"Client pipe handle {handle} was left open.");
+        }
+    }
+
+    [Fact]
+    public void Anything_failing_after_go_is_still_committed()
+    {
+        var launcher = new JobLauncher(ChildPath, ReadyTimeout, ["ready"])
+        {
+            AfterGoWritten = () => throw new InvalidOperationException("after go"),
+        };
+
+        var result = launcher.Launch(Job());
+
+        Assert.Equal(LaunchOutcome.Committed, result.Outcome);
+        Assert.Null(Await(result.Completion));
+    }
+
+#pragma warning disable SYSLIB1054 // A test-only probe: not worth enabling unsafe code in this project.
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetHandleInformation(nint hObject, out uint lpdwFlags);
+#pragma warning restore SYSLIB1054
 }

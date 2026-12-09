@@ -76,15 +76,32 @@ internal static partial class Program
                 return 0;
 
             case "probe-handle":
+                // "present" only if the value is a disk file whose final path ends with the marker name the test
+                // passed (args[2]). A small handle value this process happens to own for another reason is "absent".
                 bool present = value is not null
+                    && args.Length > 6
                     && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long handle)
-                    && NativeMethods.GetHandleInformation((nint)handle, out _);
+                    && IsMarkedDiskFile((nint)handle, args[2]);
                 HandoffCodec.WriteReply(toHelper, new HandoffReply(HandoffReplyKind.Refused, present ? "present" : "absent"));
                 return 0;
 
             default:
                 return 2;
         }
+    }
+
+    private static bool IsMarkedDiskFile(nint handle, string markerName)
+    {
+        if (!NativeMethods.GetHandleInformation(handle, out _) || NativeMethods.GetFileType(handle) != 1)
+        {
+            return false;
+        }
+
+        char[] buffer = new char[1024];
+        uint length = NativeMethods.GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+        return length > 0
+            && length < buffer.Length
+            && new string(buffer, 0, (int)length).EndsWith(markerName, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>True for a go; false when the pipe closes, breaks or carries anything else.</summary>
@@ -106,4 +123,11 @@ internal static partial class NativeMethods
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetHandleInformation(nint hObject, out uint lpdwFlags);
+
+    /// <summary>1 is FILE_TYPE_DISK.</summary>
+    [LibraryImport("kernel32.dll")]
+    internal static partial uint GetFileType(nint hFile);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial uint GetFinalPathNameByHandleW(nint hFile, [Out] char[] lpszFilePath, uint cchFilePath, uint dwFlags);
 }

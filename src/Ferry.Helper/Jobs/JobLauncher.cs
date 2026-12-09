@@ -30,6 +30,8 @@ internal sealed class JobLauncher
     /// <summary>After a timeout, how long to wait for the killed window's pipes to unblock the exchange thread.</summary>
     private static readonly TimeSpan TimeoutCleanupWait = TimeSpan.FromMilliseconds(250);
 
+    private const int ErrorAccessDenied = 5;
+
     private readonly string _appPath;
     private readonly TimeSpan _readyTimeout;
     private readonly IReadOnlyList<string> _leadingArguments;
@@ -49,6 +51,12 @@ internal sealed class JobLauncher
         _readyTimeout = readyTimeout;
         _leadingArguments = leadingArguments;
     }
+
+    /// <summary>Tests only: told the two client pipe handle values just before the window is started.</summary>
+    internal Action<nint, nint>? ClientHandlesObserver { get; init; }
+
+    /// <summary>Tests only: runs right after go is written (a throw here must still end as committed).</summary>
+    internal Action? AfterGoWritten { get; init; }
 
     /// <summary>The production launcher: <c>Ferry.App.exe</c> in the helper's own folder.</summary>
     internal static JobLauncher ForFerryApp() =>
@@ -77,23 +85,65 @@ internal sealed class JobLauncher
 
         AnonymousPipeServerStream? toWindow = null;
         AnonymousPipeServerStream? fromWindow = null;
+        bool goWritten = false;
         try
         {
             toWindow = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
             fromWindow = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
-            return Run(frame, toWindow, fromWindow);
+            return Run(frame, toWindow, fromWindow, ref goWritten);
         }
         catch (Exception)
         {
-            toWindow?.Dispose();
-            fromWindow?.Dispose();
-            return FallBack("the copy window could not be started");
+            CloseServerEnd(toWindow);
+            CloseServerEnd(fromWindow);
+
+            // Once go is written the window owns the job: whatever fails afterwards, the helper must not paste.
+            return goWritten
+                ? new LaunchResult(LaunchOutcome.Committed, null, Task.FromResult<HandoffReply?>(null))
+                : FallBack("the copy window could not be started");
         }
     }
 
-    private LaunchResult Run(byte[] frame, AnonymousPipeServerStream toWindow, AnonymousPipeServerStream fromWindow)
+    /// <summary>
+    /// Closes our end of a pipe and, first, our copy of the client end. Reading <c>ClientSafePipeHandle</c> marks that
+    /// handle as exposed, so disposing the stream alone would leave it open (and inheritable) until the finalizer runs.
+    /// </summary>
+    private static void CloseServerEnd(AnonymousPipeServerStream? pipe)
     {
-        if (!TryStart(toWindow, fromWindow, out PROCESS_INFORMATION process))
+        if (pipe is null)
+        {
+            return;
+        }
+
+        try
+        {
+            pipe.DisposeLocalCopyOfClientHandle();
+        }
+        catch (Exception)
+        {
+            // Nothing more can be done; the stream is still disposed below.
+        }
+
+        pipe.Dispose();
+    }
+
+    private LaunchResult Run(byte[] frame, AnonymousPipeServerStream toWindow, AnonymousPipeServerStream fromWindow, ref bool goWritten)
+    {
+        bool started;
+        PROCESS_INFORMATION process;
+        try
+        {
+            started = TryStart(toWindow, fromWindow, out process);
+        }
+        finally
+        {
+            // Started or not (or thrown), our copies of the client ends must not outlive the start: the window has its
+            // own, and a failed start must not leave inheritable handles for some later CreateProcess to pick up.
+            toWindow.DisposeLocalCopyOfClientHandle();
+            fromWindow.DisposeLocalCopyOfClientHandle();
+        }
+
+        if (!started)
         {
             toWindow.Dispose();
             fromWindow.Dispose();
@@ -105,9 +155,6 @@ internal sealed class JobLauncher
         var sinceStart = Stopwatch.StartNew();
         try
         {
-            toWindow.DisposeLocalCopyOfClientHandle();
-            fromWindow.DisposeLocalCopyOfClientHandle();
-
             // The job write can block on a full pipe and the read blocks until the window answers: both run on their
             // own thread so this one can give up on time.
             Task<Exchange> exchange = Task.Factory.StartNew(
@@ -149,6 +196,7 @@ internal sealed class JobLauncher
             try
             {
                 HandoffCodec.WriteReply(toWindow, new HandoffReply(HandoffReplyKind.Go));
+                goWritten = true;
             }
             catch (IOException)
             {
@@ -157,6 +205,9 @@ internal sealed class JobLauncher
                 fromWindow.Dispose();
                 return FallBack(WindowClosedBeforeGo);
             }
+
+            // From here every path returns Committed (the catch in Launch included): go has been sent.
+            AfterGoWritten?.Invoke();
 
             // Nothing more goes to the window. Closing our end does not stop it: it owns the job now.
             toWindow.Dispose();
@@ -251,6 +302,7 @@ internal sealed class JobLauncher
             outEnd.DangerousAddRef(ref outRef);
             nint inHandle = inEnd.DangerousGetHandle();
             nint outHandle = outEnd.DangerousGetHandle();
+            ClientHandlesObserver?.Invoke(inHandle, outHandle);
 
             string commandLine = BuildCommandLine(_appPath, _leadingArguments, inHandle, outHandle);
 
@@ -289,17 +341,15 @@ internal sealed class JobLauncher
             fixed (char* command = commandBuffer)
             fixed (char* currentDirectory = directory)
             {
-                started = PInvoke.CreateProcess(
-                    application,
-                    command,
-                    null,
-                    null,
-                    true,
-                    PROCESS_CREATION_FLAGS.EXTENDED_STARTUPINFO_PRESENT | PROCESS_CREATION_FLAGS.CREATE_NO_WINDOW,
-                    null,
-                    currentDirectory,
-                    &startup.StartupInfo,
-                    &info);
+                // Break away from any job object the helper is in (a scheduler or launcher may close the job, and
+                // kill everything in it, when the helper exits): a committed copy must outlive the helper. A job
+                // that forbids breakaway refuses with access denied, so try once more without the flag.
+                const PROCESS_CREATION_FLAGS Required = PROCESS_CREATION_FLAGS.EXTENDED_STARTUPINFO_PRESENT | PROCESS_CREATION_FLAGS.CREATE_NO_WINDOW;
+                started = PInvoke.CreateProcess(application, command, null, null, true, Required | PROCESS_CREATION_FLAGS.CREATE_BREAKAWAY_FROM_JOB, null, currentDirectory, &startup.StartupInfo, &info);
+                if (!started && Marshal.GetLastWin32Error() == ErrorAccessDenied)
+                {
+                    started = PInvoke.CreateProcess(application, command, null, null, true, Required, null, currentDirectory, &startup.StartupInfo, &info);
+                }
             }
 
             if (!started)
