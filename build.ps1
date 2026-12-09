@@ -102,6 +102,7 @@ function Invoke-Signing {
                     $_.FullName -match '[\\/]publish[\\/]') -and
                     $_.FullName -notmatch '\.Tests[\\/]' -and
                     $_.FullName -notmatch '[\\/]Ferry\.Bench[\\/]' -and
+                    $_.FullName -notmatch '[\\/]Ferry\.Handoff\.TestChild[\\/]' -and
                     ($_.Name -like 'EveryApp.*.dll' -or $_.Name -like 'Ferry.*.dll' -or $_.Name -ieq 'ferry.dll' -or $_.Name -ieq 'ferry.exe')
                 })
         if ($files.Count -eq 0) { throw "No binaries to sign under $ArtifactsRoot. Build first." }

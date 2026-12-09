@@ -124,6 +124,12 @@
       "ferry.handoff": {
         "type": "Project"
       },
+      "ferry.handoff.testchild": {
+        "type": "Project",
+        "dependencies": {
+          "Ferry.Handoff": "[1.0.0, )"
+        }
+      },
       "ferry.helper": {
         "type": "Project",
         "dependencies": {

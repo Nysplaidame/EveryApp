@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Ferry.Helper/Ferry.Helper.csproj" />
+    <!-- An exe reference: its apphost, runtimeconfig and deps file are copied next to the tests, so they start it by name. -->
+    <ProjectReference Include="../Ferry.Handoff.TestChild/Ferry.Handoff.TestChild.csproj" />
   </ItemGroup>
 
 </Project>

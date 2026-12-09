@@ -15,6 +15,7 @@
     <Project Path="tests/Ferry.Engine.Tests/Ferry.Engine.Tests.csproj" />
     <Project Path="tests/Ferry.Cli.Tests/Ferry.Cli.Tests.csproj" />
     <Project Path="tests/Ferry.Handoff.Tests/Ferry.Handoff.Tests.csproj" />
+    <Project Path="tests/Ferry.Handoff.TestChild/Ferry.Handoff.TestChild.csproj" />
     <Project Path="tests/Ferry.Helper.Tests/Ferry.Helper.Tests.csproj" />
     <Project Path="tests/Ferry.App.Tests/Ferry.App.Tests.csproj" />
   </Folder>

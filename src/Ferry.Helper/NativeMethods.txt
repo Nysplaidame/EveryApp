@@ -71,3 +71,10 @@ CLIPBRD_E_CANT_OPEN
 GetAncestor
 SHCreateShellItemArrayFromIDLists
 ReleaseStgMedium
+CreateProcess
+InitializeProcThreadAttributeList
+UpdateProcThreadAttribute
+DeleteProcThreadAttributeList
+TerminateProcess
+STARTUPINFOEXW
+PROC_THREAD_ATTRIBUTE_HANDLE_LIST
