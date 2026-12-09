@@ -62,7 +62,7 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
         uint id = _threadId;
         if (id != 0 && _thread.IsAlive) PInvoke.PostThreadMessage(id, PInvoke.WM_QUIT, default, default);
         _thread.Join(TimeSpan.FromSeconds(3));
-        if (!_thread.IsAlive) _ready.Dispose(); // a thread that never stopped may still touch it: leave it to the finalizer
+        if (!_thread.IsAlive) _ready.Dispose(); // a thread that never stopped may still touch it: leave it alone (the event holds no OS handle until it is waited on)
     }
 
     private static uint RegisterFormat()
@@ -235,23 +235,25 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
     }
 
     /// <summary>
-    /// A tight upper bound on what one path adds to the hand-off JSON: its UTF-8 bytes, one extra for each backslash or
-    /// quote (escaped), six extra for each control character, and 4 for the two quotes, the comma and spacing.
+    /// An upper bound on what one path adds to the hand-off JSON. The codec writes with relaxed escaping, which still
+    /// escapes some non-ASCII characters (astral, private-use, unassigned, U+2028/U+2029) as six-byte u-escapes, so
+    /// every code unit outside printable ASCII is counted at six bytes. Printable ASCII is one byte, plus one for a
+    /// backslash or quote. Four more cover the two quotes, the comma and spacing.
     /// </summary>
     internal static long EstimateJsonBytes(string path)
     {
         long bytes = 4;
         foreach (char c in path)
         {
-            if (c < 0x80)
+            if (c is >= (char)0x20 and <= (char)0x7E)
             {
                 bytes += 1;
                 if (c == (char)0x5C || c == (char)0x22) bytes += 1; // backslash, quote
-                else if (c < 0x20) bytes += 6;
             }
-            else if (c < 0x800) bytes += 2;
-            else if (char.IsSurrogate(c)) bytes += 2; // a well-formed pair is 4 bytes: 2 per half
-            else bytes += 3;
+            else
+            {
+                bytes += 6; // control characters, DEL and every non-ASCII unit
+            }
         }
         return bytes;
     }

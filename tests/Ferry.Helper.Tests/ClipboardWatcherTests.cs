@@ -136,9 +136,28 @@ public class ClipboardWatcherTests
         Assert.Equal(4 + 3, ClipboardWatcher.EstimateJsonBytes("abc"));
         Assert.Equal(4 + 2 + 1, ClipboardWatcher.EstimateJsonBytes("a\\"));          // backslash: one extra
         Assert.Equal(4 + 2 + 1, ClipboardWatcher.EstimateJsonBytes("a\""));          // quote: one extra
-        Assert.Equal(4 + 1 + 6, ClipboardWatcher.EstimateJsonBytes("\u0001"));       // control char: six extra
-        Assert.Equal(4 + 2, ClipboardWatcher.EstimateJsonBytes("\u00e9"));           // two UTF-8 bytes
-        Assert.Equal(4 + 3, ClipboardWatcher.EstimateJsonBytes("\u20ac"));           // three UTF-8 bytes
-        Assert.Equal(4 + 4, ClipboardWatcher.EstimateJsonBytes("\U0001F600"));       // surrogate pair: four bytes
+        Assert.Equal(4 + 6, ClipboardWatcher.EstimateJsonBytes("\u0001"));           // control char: six bytes
+        Assert.Equal(4 + 6, ClipboardWatcher.EstimateJsonBytes("\u00e9"));           // any non-ASCII unit may be written as \uXXXX
+        Assert.Equal(4 + 6, ClipboardWatcher.EstimateJsonBytes("\u20ac"));
+        Assert.Equal(4 + 6, ClipboardWatcher.EstimateJsonBytes("\u007f"));           // DEL
+        Assert.Equal(4 + 12, ClipboardWatcher.EstimateJsonBytes("\U0001F600"));      // surrogate pair: two escapes
+    }
+
+    [Fact]
+    public void Json_size_estimate_is_never_below_what_the_codec_writes()
+    {
+        // Backslash, quote, astral, private-use, line and paragraph separators, a control character and plain non-ASCII together.
+        string worst = "a\\b\"" + "\U0001F600" + "\uE000" + "\u2028" + "\u2029" + "\u0001" + "\u00e9" + "\u20ac" + "\U000F0000";
+        long Body(params string[] sources)
+        {
+            using var ms = new MemoryStream();
+            HandoffCodec.WriteJob(ms, new HandoffJob(HandoffCodec.CurrentVersion, Guid.Empty, HandoffMode.Copy, sources, "C:\\t"));
+            return ms.Length;
+        }
+
+        // What one more path adds to the frame (comma, quotes and content) against the estimate for that path.
+        long added = Body("a", worst) - Body("a");
+        Assert.True(added <= ClipboardWatcher.EstimateJsonBytes(worst),
+            $"codec wrote {added}, estimate {ClipboardWatcher.EstimateJsonBytes(worst)}");
     }
 }

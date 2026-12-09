@@ -20,6 +20,11 @@ internal sealed partial class ExplorerProcessCache
     private static readonly string ExplorerPath =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
+    private const uint TokenQueryAccess = 0x0008;    // TOKEN_QUERY
+    private const int TokenElevationClass = 20;       // TOKEN_INFORMATION_CLASS.TokenElevation
+    private const uint ProcessNameWin32 = 0;          // QueryFullProcessImageName: Win32 path format
+    private const uint NotElevated = 0;               // TOKEN_ELEVATION.TokenIsElevated
+
     private readonly Func<uint, bool> _evaluate;
     private bool _hasLast;
     private uint _lastPid;
@@ -65,7 +70,7 @@ internal sealed partial class ExplorerProcessCache
             ulong created = 0, exited = 0, kernel = 0, user = 0; // FILETIME is 64 bits
             // Proves this handle is a live process (not a leftover id); the image and token below come from the same handle.
             if (Raw.GetProcessTimes((nint)process.Value, &created, &exited, &kernel, &user) == 0) return false;
-            if (exited != 0) return false; // already exited
+            if (exited != 0) return false; // already exited (the creation time is not used)
 
             // Full image path, compared with %WINDIR%\explorer.exe.
             Span<char> buffer = stackalloc char[1024];
@@ -74,13 +79,13 @@ internal sealed partial class ExplorerProcessCache
             if (!buffer[..(int)size].Equals(ExplorerPath, StringComparison.OrdinalIgnoreCase)) return false;
 
             // An elevated Explorer is not trusted: the helper never works across the elevation boundary.
-            if (Raw.OpenProcessToken((nint)process.Value, 0x0008 /* TOKEN_QUERY */, out nint token) == 0) return false;
+            if (Raw.OpenProcessToken((nint)process.Value, TokenQueryAccess, out nint token) == 0) return false;
             try
             {
                 TOKEN_ELEVATION elevation = default;
-                if (Raw.GetTokenInformation(token, 20 /* TokenElevation */, &elevation,
+                if (Raw.GetTokenInformation(token, TokenElevationClass, &elevation,
                         (uint)sizeof(TOKEN_ELEVATION), out _) == 0) return false;
-                return elevation.TokenIsElevated == 0;
+                return elevation.TokenIsElevated == NotElevated;
             }
             finally
             {
@@ -98,7 +103,7 @@ internal sealed partial class ExplorerProcessCache
         fixed (char* p = buffer)
         fixed (uint* sz = &size)
         {
-            return Raw.QueryFullProcessImageNameW(process, 0 /* PROCESS_NAME_WIN32 */, p, sz) != 0;
+            return Raw.QueryFullProcessImageNameW(process, ProcessNameWin32, p, sz) != 0;
         }
     }
 
