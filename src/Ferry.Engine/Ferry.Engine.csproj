@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Sinks.File" />
     <ProjectReference Include="..\EveryApp.Core\EveryApp.Core.csproj" />
   </ItemGroup>
 
