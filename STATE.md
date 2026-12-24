@@ -5,7 +5,7 @@ Only mandatory start-of-session read. Keep under ~200 lines. `/handoff` replaces
 ## ▶ START HERE (updated 2026-12-24, by Claude Opus 5.6 — three small known problems fixed)
 
 - **Goal:** the user asked to fix the three "small, not fixed" problems. Standing rules: `AGENTS.md`.
-- **Branch:** `fix/small-known-problems`, built on `feat/release-helper-and-window`. Pushed; https://github.com/Nysplaidame/EveryApp/pull/25 into `main` is open and ready for review. Merge PR 24 first.
+- **Branch:** `fix/small-known-problems`, built on `feat/release-helper-and-window`. Pushed; https://github.com/Nysplaidame/EveryApp/pull/25 into `main` is open and ready for review. Merge PR 24 first. Auto-fix is on here too (the user asked, 2026-12-24), with the same rules as PR 24.
 - **PR open:** https://github.com/Nysplaidame/EveryApp/pull/24 (`feat/release-helper-and-window` into `main`), checks green on 2026-12-24. Auto-fix is on (the user asked): fix what the app reports, commit and push there. Never merge or turn on auto-merge unless the user asks.
 - **Fixed, each with a test that failed first:** (1) `ClipboardWatcher` recorded "no files" for good when another program held the clipboard for over about 50 ms; it now looks again every 100 ms, for about 15 s. This was a product fault, and matches the flaky `Two_watchers_both_get_a_snapshot`. (2) The CLI offers "You can resume the saved job" only when an unfinished saved job exists. (3) `SettingsStore.KeepAsBackup` handles access denied: defaults are used and the file stays.
 - **Proof command:** `./build.ps1 -Configuration Release` (non-administrator window). Last full build: 1280 tests, 0 failed; the clipboard tests then passed 9 of 9 reruns (2026-12-24).
