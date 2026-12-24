@@ -6,7 +6,7 @@ Live state belongs in `STATE.md`; plan-execution detail in the superpowers progr
 
 ## Three small known problems fixed — 24 December 2026 (Claude)
 
-On `fix/small-known-problems` (local, built on PR #24's branch). Details in `STATE.md`.
+On `fix/small-known-problems` (PR #25 into `main`, open; built on PR #24's branch, so merge that first). Details in `STATE.md`.
 - The clipboard watcher looks again when another program kept the clipboard busy; before, Ferry missed that copy until the next one.
 - Cancelling a check, a dry run or a preview no longer offers to resume a job that was never saved.
 - A damaged settings file that may not be renamed no longer stops loading; defaults are used.

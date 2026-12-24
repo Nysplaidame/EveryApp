@@ -5,15 +5,15 @@ Only mandatory start-of-session read. Keep under ~200 lines. `/handoff` replaces
 ## ▶ START HERE (updated 2026-12-24, by Claude Opus 5.6 — three small known problems fixed)
 
 - **Goal:** the user asked to fix the three "small, not fixed" problems. Standing rules: `AGENTS.md`.
-- **Branch:** `fix/small-known-problems`, local only, built on `feat/release-helper-and-window`. Not pushed; no PR. Pushing and a PR are the user's call.
+- **Branch:** `fix/small-known-problems`, built on `feat/release-helper-and-window`. Pushed; https://github.com/Nysplaidame/EveryApp/pull/25 into `main` is open and ready for review. Merge PR 24 first.
 - **PR open:** https://github.com/Nysplaidame/EveryApp/pull/24 (`feat/release-helper-and-window` into `main`), checks green on 2026-12-24. Auto-fix is on (the user asked): fix what the app reports, commit and push there. Never merge or turn on auto-merge unless the user asks.
 - **Fixed, each with a test that failed first:** (1) `ClipboardWatcher` recorded "no files" for good when another program held the clipboard for over about 50 ms; it now looks again every 100 ms, for about 15 s. This was a product fault, and matches the flaky `Two_watchers_both_get_a_snapshot`. (2) The CLI offers "You can resume the saved job" only when an unfinished saved job exists. (3) `SettingsStore.KeepAsBackup` handles access denied: defaults are used and the file stays.
 - **Proof command:** `./build.ps1 -Configuration Release` (non-administrator window). Last full build: 1280 tests, 0 failed; the clipboard tests then passed 9 of 9 reruns (2026-12-24).
 - **Release signing and SBOM (PR 24):** `scripts/New-ReleaseFiles.ps1` publishes all three programs and writes one SBOM each; CycloneDX must keep `-rs`. **Not checked:** signing with the real certificate and the workflow on GitHub; both first run at the next `v*` tag.
 - **Not audited:** `NativeVolumeApi.cs`, `bench.ps1`, the rest of `soak.ps1`, `New-SigningCert.ps1`.
 - **SDK is pinned** to 10.0.404 (`rollForward: disable`): update `global.json` and the lock files together (README).
-- **Open for the user:** merging PR 24; the hand checklist `docs/manual-tests/2026-12-08-ferry-ctrl-v-slice.md` has no results yet, and the next `v*` tag ships the Ctrl+V preview, so do it before tagging.
-- **Next step:** the user decides whether to push this branch and open a PR.
+- **Open for the user:** merging PR 24, then PR 25; the hand checklist `docs/manual-tests/2026-12-08-ferry-ctrl-v-slice.md` has no results yet, and the next `v*` tag ships the Ctrl+V preview, so do it before tagging.
+- **Next step:** if a check on either PR fails, fix the cause; when green, the user decides about merging.
 - **Touches:** `src/Ferry.Helper/Paste/ClipboardWatcher.cs`, `src/Ferry.Cli/CliApplication.cs`, `src/EveryApp.Core/Settings/SettingsStore.cs`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
 
 ### Before the audit (2026-12-06 to 2026-12-08)
