@@ -2,20 +2,19 @@
 
 Only mandatory start-of-session read. Keep under ~200 lines. `/handoff` replaces the ▶ START HERE block; history goes in `HANDOFF.md`.
 
-## ▶ START HERE (updated 2026-12-24, by Claude Opus 5.6 — helper and copy window added to release signing and SBOM)
+## ▶ START HERE (updated 2026-12-24, by Claude Opus 5.6 — three small known problems fixed)
 
-- **Goal:** the user asked to "add the two new programs to release signing and the SBOM". Standing rules: `AGENTS.md`.
-- **Branch:** `feat/release-helper-and-window`, from `main` (c12b074). Pushed; https://github.com/Nysplaidame/EveryApp/pull/24 into `main` is open and ready for review. Auto-fix is on (the user asked): fix what the app reports, commit and push. Never merge or turn on auto-merge unless the user asks. PR #23 (M2 slice and audit fixes A1 to A5) is merged.
-- **Done:** `scripts/New-ReleaseFiles.ps1` (new, called by `release.yml`'s build job) puts `ferry.exe`, `Ferry.App.exe` and `Ferry.Helper.exe` in `artifacts/publish/ferry/` and writes `Ferry.Cli`, `Ferry.App` and `Ferry.Helper` `.cdx.json` to `artifacts/sbom/`. `build.ps1` signs all three and stops if the release folder holds a program not on its list.
-- **SBOM needs `-rs`:** without it CycloneDX marks libraries that ship (Serilog and others) as "excluded". The tool prints advice to drop `-rs`; ignore it.
-- **Checked:** the release script ran locally; the signing step picked all three programs and refused an extra one, using a stand-in for signtool. **Not checked:** signing with the real certificate and the workflow on GitHub; both first run at the next `v*` tag.
-- **Proof command:** `./build.ps1 -Configuration Release`, then `./scripts/New-ReleaseFiles.ps1` (non-administrator window). Last full build: 1277 tests, 0 failed (2026-12-24).
-- **Small, not fixed:** `ClipboardWatcherTests.Two_watchers_both_get_a_snapshot` is flaky; the CLI says "You can resume the saved job" after cancelling `verify` or a dry run; `SettingsStore.KeepAsBackup` does not catch access denied. Not audited: `NativeVolumeApi.cs`, `bench.ps1`, the rest of `soak.ps1`, `New-SigningCert.ps1`.
+- **Goal:** the user asked to fix the three "small, not fixed" problems. Standing rules: `AGENTS.md`.
+- **Branch:** `fix/small-known-problems`, local only, built on `feat/release-helper-and-window`. Not pushed; no PR. Pushing and a PR are the user's call.
+- **PR open:** https://github.com/Nysplaidame/EveryApp/pull/24 (`feat/release-helper-and-window` into `main`), checks green on 2026-12-24. Auto-fix is on (the user asked): fix what the app reports, commit and push there. Never merge or turn on auto-merge unless the user asks.
+- **Fixed, each with a test that failed first:** (1) `ClipboardWatcher` recorded "no files" for good when another program held the clipboard for over about 50 ms; it now looks again every 100 ms, for about 15 s. This was a product fault, and matches the flaky `Two_watchers_both_get_a_snapshot`. (2) The CLI offers "You can resume the saved job" only when an unfinished saved job exists. (3) `SettingsStore.KeepAsBackup` handles access denied: defaults are used and the file stays.
+- **Proof command:** `./build.ps1 -Configuration Release` (non-administrator window). Last full build: 1280 tests, 0 failed; the clipboard tests then passed 9 of 9 reruns (2026-12-24).
+- **Release signing and SBOM (PR 24):** `scripts/New-ReleaseFiles.ps1` publishes all three programs and writes one SBOM each; CycloneDX must keep `-rs`. **Not checked:** signing with the real certificate and the workflow on GitHub; both first run at the next `v*` tag.
+- **Not audited:** `NativeVolumeApi.cs`, `bench.ps1`, the rest of `soak.ps1`, `New-SigningCert.ps1`.
 - **SDK is pinned** to 10.0.404 (`rollForward: disable`): update `global.json` and the lock files together (README).
-- **Open for the user:** the hand checklist `docs/manual-tests/2026-12-08-ferry-ctrl-v-slice.md` has no results yet. The next `v*` tag ships the Ctrl+V preview in the zip, so do the checklist before tagging.
-- **Ruled out:** redirecting the script's stderr in Windows PowerShell 5.1 (`*>&1`): the SBOM tool's advice then looks like a failure. Security review done inline: no findings.
-- **Next step:** if a check on PR 24 fails, fix the cause; when green, the user decides about merging.
-- **Touches:** `.github/workflows/release.yml`, `build.ps1`, `scripts/New-ReleaseFiles.ps1`, `docs/security/threat-model.md`, `README.md`, `STATE.md`, `HANDOFF.md`.
+- **Open for the user:** merging PR 24; the hand checklist `docs/manual-tests/2026-12-08-ferry-ctrl-v-slice.md` has no results yet, and the next `v*` tag ships the Ctrl+V preview, so do it before tagging.
+- **Next step:** the user decides whether to push this branch and open a PR.
+- **Touches:** `src/Ferry.Helper/Paste/ClipboardWatcher.cs`, `src/Ferry.Cli/CliApplication.cs`, `src/EveryApp.Core/Settings/SettingsStore.cs`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
 
 ### Before the audit (2026-12-06 to 2026-12-08)
 

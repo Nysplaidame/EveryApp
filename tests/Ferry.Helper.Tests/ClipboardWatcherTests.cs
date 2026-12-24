@@ -1,5 +1,6 @@
 using Ferry.Handoff;
 using Ferry.Helper.Paste;
+using Windows.Win32;
 
 namespace Ferry.Helper.Tests;
 
@@ -84,6 +85,46 @@ public class ClipboardWatcherTests
             first.Dispose(); // a second Dispose does nothing
             using var third = new ClipboardWatcher(); // one after another works too
             Assert.Equal([a], WaitFor(third, s => s.Paths.Count == 1)?.Paths);
+        }
+        finally
+        {
+            File.Delete(a);
+        }
+    }
+
+    [Fact, Trait("Category", "Machine")]
+    public void Files_are_still_found_after_another_program_held_the_clipboard()
+    {
+        string a = Path.Combine(Path.GetTempPath(), "ferry-clip-d-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(a, "a");
+        try
+        {
+            using var sandbox = new ClipboardSandbox();
+            sandbox.SetFiles([a], effect: 1);
+
+            // Hold the clipboard on this thread, so every try of the watcher's first read fails.
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!PInvoke.OpenClipboard(default))
+            {
+                Assert.True(DateTime.UtcNow < deadline, "The test could not open the clipboard.");
+                Thread.Sleep(20);
+            }
+
+            ClipboardWatcher watcher;
+            try
+            {
+                watcher = new ClipboardWatcher();
+            }
+            finally
+            {
+                PInvoke.CloseClipboard();
+            }
+
+            // Nothing changes on the clipboard from here on: the watcher has to look again by itself.
+            using (watcher)
+            {
+                Assert.Equal([a], WaitFor(watcher, s => s.Paths.Count == 1)?.Paths);
+            }
         }
         finally
         {
