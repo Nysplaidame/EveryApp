@@ -7,7 +7,7 @@ A suite of small, stable, lightweight, secure Windows 11 utilities, built with C
 
 ## Build
 
-Requires the .NET SDK pinned in `global.json` and PowerShell.
+Requires the .NET SDK pinned in `global.json` and PowerShell. The version is exact, because the native compiler package in the lock files comes with it: when you change it, run `dotnet restore --force-evaluate` and commit the lock files too.
 
 ```powershell
 ./build.ps1                 # restore (locked), format check, build, test

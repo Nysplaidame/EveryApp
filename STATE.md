@@ -13,7 +13,7 @@ Only mandatory start-of-session read. Keep under ~200 lines. `/handoff` replaces
 - **Tests:** seen failing first for A1, A3, A4, A5; the three A2 Core tests in `JobJournalPartTests.cs` were not. Security review done inline; threat model updated.
 - **Proof command:** `./build.ps1` (non-administrator window): 1277 tests, 0 failed (2026-12-23).
 - **Small, not fixed:** `ClipboardWatcherTests.Two_watchers_both_get_a_snapshot` is flaky; the CLI says "You can resume the saved job" after cancelling `verify` or a dry run; `SettingsStore.KeepAsBackup` does not catch access denied. Not audited: `NativeVolumeApi.cs`, `bench.ps1`, the rest of `soak.ps1`, `New-SigningCert.ps1`.
-- **Next step:** get CI and CodeQL green on the PR; merging is the user's decision.
+- **Next step:** get CI and CodeQL green on PR #23. The first run failed at the locked restore (NU1004): CI took SDK 10.0.405, the lock files hold the 10.0.404 compiler package, so `global.json` now pins 10.0.404 exactly. Merging is the user's decision.
 - **Touches:** `src/EveryApp.Core`, `src/Ferry.Engine`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
 
 ### Before the audit (2026-12-06 to 2026-12-08)

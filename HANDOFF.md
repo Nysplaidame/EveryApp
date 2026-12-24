@@ -6,7 +6,7 @@ Live state belongs in `STATE.md`; plan-execution detail in the superpowers progr
 
 ## Audit bugs A1 to A5 fixed — 23 December 2026 (Claude)
 
-All five are fixed on `feat/m2-thin-slice` and committed; PR to `main` opened 24 December. Details, ruled-out designs and leftovers are in `STATE.md`.
+All five are fixed on `feat/m2-thin-slice` and committed; PR to `main` opened 24 December. Details, ruled-out designs and leftovers are in `STATE.md`. The first CI run failed because CI used a newer SDK than the lock files; `global.json` now pins 10.0.404 exactly.
 - `./build.ps1`: 1277 tests, 0 failed. Security review done inline: nothing to fix, one new accepted risk (folders recognised by creation date on resume).
 - Behaviour change: on resume, a same-size file holding any data that is not the source's now goes to the conflict rule.
 Touches: `src/EveryApp.Core`, `src/Ferry.Engine`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
