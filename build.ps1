@@ -102,6 +102,7 @@ function Invoke-Signing {
                     $_.FullName -match '[\\/]publish[\\/]') -and
                     $_.FullName -notmatch '\.Tests[\\/]' -and
                     $_.FullName -notmatch '[\\/]Ferry\.Bench[\\/]' -and
+                    $_.FullName -notmatch '[\\/]Ferry\.Handoff\.TestChild[\\/]' -and
                     ($_.Name -like 'EveryApp.*.dll' -or $_.Name -like 'Ferry.*.dll' -or $_.Name -ieq 'ferry.dll' -or $_.Name -ieq 'ferry.exe')
                 })
         if ($files.Count -eq 0) { throw "No binaries to sign under $ArtifactsRoot. Build first." }
@@ -163,6 +164,14 @@ try {
 
         Invoke-Step 'format check' { dotnet format $solution --verify-no-changes --no-restore }
         Invoke-Step 'build' { dotnet build $solution -c $Configuration --no-restore }
+
+        # The tray helper is Native AOT: publishing it proves it stays AOT-safe. Any trim/AOT warning fails the build (warnings are errors).
+        # Native AOT's linker step runs vswhere; make sure the Visual Studio Installer folder is on PATH for this process only.
+        if (-not (Get-Command vswhere.exe -ErrorAction SilentlyContinue)) {
+            $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+            if (Test-Path -LiteralPath $installer) { $env:PATH = $env:PATH + ';' + $installer }
+        }
+        Invoke-Step 'publish Ferry.Helper (Native AOT)' { dotnet publish (Join-Path $root 'src/Ferry.Helper') -c $Configuration -r win-x64 --self-contained --no-restore -warnaserror }
 
         if (-not $SkipTests) {
             $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())

@@ -167,6 +167,47 @@ public sealed class JobJournalPartTests : IDisposable
     }
 
     [Fact]
+    public void Header_LongerThanARecordMayBe_RoundTrips()
+    {
+        var id = Guid.NewGuid();
+        var options = new string('x', 5 * 1024 * 1024);
+        using (var j = JobJournal.Create(_dir, id, options))
+        {
+            j.Append(new JournalRecord(JournalRecordKind.FileDone, "a.txt", 1, DateTime.UtcNow, null, null));
+        }
+
+        using (var again = JobJournal.Open(_dir, id))
+        {
+            Assert.Equal(options, again.OptionsJson);
+            Assert.Equal(["a.txt"], again.CompletedPaths);
+        }
+
+        Assert.Equal(options, JobJournal.ReadSummary(_dir, id, TestContext.Current.CancellationToken).OptionsJson);
+    }
+
+    [Fact]
+    public void Header_OverItsLimit_IsNotWritten_AndLeavesNoFile()
+    {
+        var id = Guid.NewGuid();
+        var io = new JournalIo { MaxHeaderBytes = 1000 };
+
+        Assert.Throws<ArgumentException>(() => JobJournal.CreateWithIo(_dir, id, new string('x', 1000), null, io));
+
+        Assert.False(File.Exists(Path.Combine(_dir, id.ToString("N") + ".journal")));
+    }
+
+    [Fact]
+    public void Header_OverItsLimit_IsNotRead()
+    {
+        var id = Guid.NewGuid();
+        JobJournal.Create(_dir, id, new string('x', 1000)).Dispose();
+        var io = new JournalIo { MaxHeaderBytes = 1000 };
+
+        Assert.Throws<InvalidDataException>(() => JobJournal.OpenWithIo(_dir, id, null, io));
+        Assert.Throws<InvalidDataException>(() => JobJournal.ReadSummaryWithIo(_dir, id, io, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void Journal_OverTheSizeLimit_IsNotOpened()
     {
         var id = Guid.NewGuid();

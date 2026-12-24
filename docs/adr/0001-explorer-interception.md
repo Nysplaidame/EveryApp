@@ -73,21 +73,21 @@ Fill in from `MANUAL-TEST.md`. Leave "TBD" where a step was skipped.
 
 | Code | Check | Result |
 |---|---|---|
-| R1 | Ctrl+Shift+V in a folder, no spike running | TBD |
-| R2 | Ctrl+Shift+V on the desktop, no spike running | TBD |
-| R3 | Ctrl+V: right target, all items, COPY; pastes on the first press with no error sound (after the clipboard fix) | TBD |
-| R4 | Cut then Ctrl+V reported as MOVE | TBD |
-| R5 | Correct tab with two tabs open | TBD |
-| R6 | Desktop paste target | TBD |
-| R7 | Ctrl+Shift+V logged as quick paste | TBD |
-| R8 | Shift+Insert | TBD |
-| R9 | Rename box, address bar, nav pane, text clipboard, other apps, AltGr ignored | TBD |
-| R10 | Largest hook time / key-to-decision time | TBD |
-| R11 | CPU / memory / hook-call line on exit | TBD |
-| R12 | `--swallow`: Explorer did not paste | TBD |
-| R13 | `--swallow`: rename/address bar/nav pane/text paste still normal | TBD |
-| R14 | Helper killed (End task): stock paste works at once, no stuck keys | TBD |
-| R15 | Terminal closed: stock paste works | TBD |
+| R1 | Ctrl+Shift+V in a folder, no spike running | Pass (2026-12-08) |
+| R2 | Ctrl+Shift+V on the desktop, no spike running | Pass (2026-12-08) |
+| R3 | Ctrl+V: right target, all items, COPY; pastes on the first press with no error sound (after the clipboard fix) | Pass (2026-12-08) |
+| R4 | Cut then Ctrl+V reported as MOVE | Pass (2026-12-08) |
+| R5 | Correct tab with two tabs open | Pass (2026-12-08) |
+| R6 | Desktop paste target | Pass (2026-12-08) |
+| R7 | Ctrl+Shift+V logged as quick paste | Pass (2026-12-08) |
+| R8 | Shift+Insert | Pass (2026-12-08) |
+| R9 | Rename box, address bar, nav pane, text clipboard, other apps, AltGr ignored | Pass (2026-12-08) |
+| R10 | Largest hook time / key-to-decision time | Not recorded: the terminal was closed before the timings were read. The M2 helper's key-press-to-window time is measured in its own hand checklist instead. |
+| R11 | CPU / memory / hook-call line on exit | Not recorded (same reason as R10). |
+| R12 | `--swallow`: Explorer did not paste | Pass (2026-12-08) |
+| R13 | `--swallow`: rename/address bar/nav pane/text paste still normal | Pass (2026-12-08) |
+| R14 | Helper killed (End task): stock paste works at once, no stuck keys | Pass (2026-12-08) |
+| R15 | Terminal closed: stock paste works | Pass (2026-12-08) |
 | R16 | Right-drag items show (directly in the Win11 menu?) | TBD |
 | R17 | Ferry item sends a job to the pipe | TBD |
 | R18 | Pipe down: no felt delay | TBD |

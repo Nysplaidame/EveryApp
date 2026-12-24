@@ -22,6 +22,9 @@ internal sealed class JournalIo
 
     /// <summary>A journal file larger than this is never read (tests lower it).</summary>
     public long MaxJournalBytes { get; set; } = JobJournal.DefaultMaxJournalBytes;
+
+    /// <summary>A header line longer than this is neither written nor read (tests lower it).</summary>
+    public int MaxHeaderBytes { get; set; } = JobJournal.DefaultMaxHeaderBytes;
 }
 
 /// <summary>
@@ -45,7 +48,7 @@ internal sealed class JournalIo
 /// corrupts anything). Tests can only prove that data reached the operating system; they cannot prove it reached the platter.
 /// </para>
 /// <para>
-/// A journal file is untrusted input when reopened. Reading stops at the first line that is too long (over 64 KB), uses CRLF,
+/// A journal file is untrusted input when reopened. Reading stops at the first line that is too long (over 64 KB, or 64 MB for the header, which lists every source), uses CRLF,
 /// is not valid, fails its checksum, or breaks the record rules (see <see cref="Validate"/>); only the lines before it are
 /// trusted. A last line without its newline is dropped even if it looks complete, because a crash can cut a line anywhere.
 /// On reopen the file is cut back to the end of the last good line so that new records never follow garbage. A file larger than
@@ -60,6 +63,12 @@ internal sealed class JournalIo
 public sealed class JobJournal : IDisposable
 {
     internal const int MaxLineBytes = 64 * 1024;
+
+    /// <summary>
+    /// Longest header line. It lists every source of the job, so it gets far more room than a record: enough for the largest job another
+    /// Ferry program can hand over (a 16 MB message, which grows less than four times when written here).
+    /// </summary>
+    internal const int DefaultMaxHeaderBytes = 64 * 1024 * 1024;
 
     /// <summary>
     /// A journal file larger than this (4 GiB, several million files' worth) is refused rather than loaded into memory: a planted or runaway
@@ -260,7 +269,8 @@ public sealed class JobJournal : IDisposable
         ArgumentNullException.ThrowIfNull(optionsJson);
 
         Directory.CreateDirectory(jobsDir);
-        var stream = new FileStream(JournalPath(jobsDir, jobId), FileMode.CreateNew, FileAccess.Write, FileShare.Read, 16 * 1024);
+        var path = JournalPath(jobsDir, jobId);
+        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 16 * 1024);
         try
         {
             var journal = new JobJournal(stream, optionsJson, new HashSet<string>(StringComparer.OrdinalIgnoreCase), [], false,
@@ -271,7 +281,17 @@ public sealed class JobJournal : IDisposable
         }
         catch
         {
-            stream.Dispose();
+            // Created just above by this call, and useless without its header: do not leave it for the job list to trip over.
+            try
+            {
+                stream.Dispose();
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Could not clean up: an unreadable journal is refused on open. The first failure is the one to report.
+            }
+
             throw;
         }
     }
@@ -289,7 +309,7 @@ public sealed class JobJournal : IDisposable
     internal static JournalSummary ReadSummaryWithIo(string jobsDir, Guid jobId, JournalIo? io, CancellationToken ct = default)
     {
         using var stream = new FileStream(JournalPath(jobsDir, jobId), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        var load = Load(stream, (io ?? new JournalIo()).MaxJournalBytes, collectFileState: false, ct);
+        var load = Load(stream, io ?? new JournalIo(), collectFileState: false, ct);
         if (load.Options is null)
         {
             throw new InvalidDataException("The saved job could not be read.");
@@ -312,7 +332,7 @@ public sealed class JobJournal : IDisposable
         var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read, 16 * 1024);
         try
         {
-            var load = Load(stream, (io ?? new JournalIo()).MaxJournalBytes);
+            var load = Load(stream, io ?? new JournalIo());
             if (load.Options is null)
             {
                 throw new InvalidDataException("The job journal is damaged: its first line cannot be read.");
@@ -429,7 +449,7 @@ public sealed class JobJournal : IDisposable
 
         // Serialise outside the lock; only the write and flush decision are serialised.
         var line = BuildLine(record);
-        if (line.Length > MaxLineBytes)
+        if (line.Length > (isHeader ? _io.MaxHeaderBytes : MaxLineBytes))
         {
             throw new ArgumentException("The record is too large for the journal.", nameof(record));
         }
@@ -587,11 +607,11 @@ public sealed class JobJournal : IDisposable
         DateTime StartedUtc, string? Result, HashSet<string> NotOnDisk, List<JournalPartIdentity> Identities, PartCounts PerFile);
 
     /// <summary>Reads lines from the start and stops at the first one that cannot be trusted.</summary>
-    private static LoadResult Load(FileStream stream, long maxBytes, bool collectFileState = true, CancellationToken ct = default)
+    private static LoadResult Load(FileStream stream, JournalIo io, bool collectFileState = true, CancellationToken ct = default)
     {
         var completed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notOnDisk = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (stream.Length > maxBytes)
+        if (stream.Length > io.MaxJournalBytes)
         {
             throw new InvalidDataException("The saved job is too large to open.");
         }
@@ -607,7 +627,8 @@ public sealed class JobJournal : IDisposable
 
         stream.Seek(0, SeekOrigin.Begin);
         var chunk = new byte[16 * 1024];
-        var line = new byte[MaxLineBytes];
+        var line = new byte[MaxLineBytes]; // grows only while the header is read
+        var maxLine = io.MaxHeaderBytes - 1; // the limit counts the newline, which is not kept here
         var lineLength = 0;
         long consumed = 0;
         var stop = false;
@@ -627,12 +648,17 @@ public sealed class JobJournal : IDisposable
                 var b = chunk[i];
                 if (b != (byte)'\n')
                 {
-                    if (lineLength == MaxLineBytes)
+                    if (lineLength == maxLine)
                     {
                         stop = true; // too long: corruption
                     }
                     else
                     {
+                        if (lineLength == line.Length)
+                        {
+                            Array.Resize(ref line, (int)Math.Min(maxLine, line.Length * 2L));
+                        }
+
                         line[lineLength++] = b;
                     }
 
@@ -682,6 +708,12 @@ public sealed class JobJournal : IDisposable
                         break;
                     default:
                         break;
+                }
+
+                if (isHeader)
+                {
+                    line = new byte[MaxLineBytes]; // every line after the header is an ordinary record
+                    maxLine = MaxLineBytes;
                 }
 
                 goodLength = consumed;

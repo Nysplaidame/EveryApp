@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="ElevatedRefusal" xml:space="preserve">
+    <value>Ferry is running as administrator. Start it normally, without 'Run as administrator'.</value>
+  </data>
+  <data name="AppTitle" xml:space="preserve">
+    <value>Ferry</value>
+  </data>
+  <data name="RefusedBadPath" xml:space="preserve">
+    <value>Ferry can't paste here. One of the paths isn't a normal folder or file location.</value>
+  </data>
+  <data name="RefusedSameFolder" xml:space="preserve">
+    <value>You're pasting into the same folder the files came from.</value>
+  </data>
+  <data name="RefusedInsideSource" xml:space="preserve">
+    <value>You can't paste a folder inside a source folder.</value>
+  </data>
+  <data name="ConflictSentence" xml:space="preserve">
+    <value>The one you're copying is {0} and {1}.</value>
+  </data>
+  <data name="ConflictBothSame" xml:space="preserve">
+    <value>Both files have the same size and date.</value>
+  </data>
+  <data name="ConflictNewer" xml:space="preserve">
+    <value>newer (by {0})</value>
+  </data>
+  <data name="ConflictOlder" xml:space="preserve">
+    <value>older (by {0})</value>
+  </data>
+  <data name="ConflictSameAge" xml:space="preserve">
+    <value>the same age</value>
+  </data>
+  <data name="ConflictBigger" xml:space="preserve">
+    <value>{0} bigger</value>
+  </data>
+  <data name="ConflictSmaller" xml:space="preserve">
+    <value>{0} smaller</value>
+  </data>
+  <data name="ConflictSameSize" xml:space="preserve">
+    <value>the same size</value>
+  </data>
+  <data name="ConflictMinute" xml:space="preserve">
+    <value>{0} minute</value>
+  </data>
+  <data name="ConflictMinutes" xml:space="preserve">
+    <value>{0} minutes</value>
+  </data>
+  <data name="ConflictHour" xml:space="preserve">
+    <value>{0} hour</value>
+  </data>
+  <data name="ConflictHours" xml:space="preserve">
+    <value>{0} hours</value>
+  </data>
+  <data name="ConflictDay" xml:space="preserve">
+    <value>{0} day</value>
+  </data>
+  <data name="ConflictDays" xml:space="preserve">
+    <value>{0} days</value>
+  </data>
+  <data name="ConflictMonth" xml:space="preserve">
+    <value>{0} month</value>
+  </data>
+  <data name="ConflictMonths" xml:space="preserve">
+    <value>{0} months</value>
+  </data>
+  <data name="ConflictYear" xml:space="preserve">
+    <value>{0} year</value>
+  </data>
+  <data name="ConflictYears" xml:space="preserve">
+    <value>{0} years</value>
+  </data>
+  <data name="ConflictOthersKeepCopying" xml:space="preserve">
+    <value>Other files keep copying while you decide.</value>
+  </data>
+  <data name="ConflictOthersKeepMoving" xml:space="preserve">
+    <value>Other files keep moving while you decide.</value>
+  </data>
+  <!-- Copy window -->
+  <data name="TitleCopyingMany" xml:space="preserve">
+    <value>Copying {0} files</value>
+  </data>
+  <data name="TitleCopyingOne" xml:space="preserve">
+    <value>Copying 1 file</value>
+  </data>
+  <data name="TitleCopyingUncounted" xml:space="preserve">
+    <value>Copying files</value>
+  </data>
+  <data name="TitleMovingMany" xml:space="preserve">
+    <value>Moving {0} files</value>
+  </data>
+  <data name="TitleMovingOne" xml:space="preserve">
+    <value>Moving 1 file</value>
+  </data>
+  <data name="TitleMovingUncounted" xml:space="preserve">
+    <value>Moving files</value>
+  </data>
+  <data name="TitlePausedMany" xml:space="preserve">
+    <value>Paused · {0} files</value>
+  </data>
+  <data name="TitlePausedOne" xml:space="preserve">
+    <value>Paused · 1 file</value>
+  </data>
+  <data name="TitleVerifying" xml:space="preserve">
+    <value>Checking copies</value>
+  </data>
+  <data name="TitleFinishedWithProblems" xml:space="preserve">
+    <value>Finished with problems</value>
+  </data>
+  <data name="TitleCancelled" xml:space="preserve">
+    <value>Cancelled</value>
+  </data>
+  <data name="TitleFailedCopy" xml:space="preserve">
+    <value>Couldn't copy</value>
+  </data>
+  <data name="TitleFailedMove" xml:space="preserve">
+    <value>Couldn't move</value>
+  </data>
+  <data name="FromTo" xml:space="preserve">
+    <value>{0} → {1}</value>
+  </data>
+  <data name="Percent" xml:space="preserve">
+    <value>{0}%</value>
+  </data>
+  <data name="TimeLeftUnderMinute" xml:space="preserve">
+    <value>Less than a minute left</value>
+  </data>
+  <data name="TimeLeftMinutes" xml:space="preserve">
+    <value>About {0} min left</value>
+  </data>
+  <data name="TimeLeftHours" xml:space="preserve">
+    <value>About {0} h {1} min left</value>
+  </data>
+  <data name="PausedAt" xml:space="preserve">
+    <value>Paused at {0}</value>
+  </data>
+  <data name="WaitingForDrive" xml:space="preserve">
+    <value>Waiting for another copy on the same drive to finish</value>
+  </data>
+  <data name="SizeOf" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="FileOf" xml:space="preserve">
+    <value>File {0} of {1}</value>
+  </data>
+  <data name="SummarySeparator" xml:space="preserve">
+    <value> · </value>
+  </data>
+  <data name="NothingLostWhilePaused" xml:space="preserve">
+    <value>nothing is lost while paused</value>
+  </data>
+  <data name="FinishedCopiedMany" xml:space="preserve">
+    <value>Copied {0} files</value>
+  </data>
+  <data name="FinishedCopiedOne" xml:space="preserve">
+    <value>Copied 1 file</value>
+  </data>
+  <data name="FinishedMovedMany" xml:space="preserve">
+    <value>Moved {0} files</value>
+  </data>
+  <data name="FinishedMovedOne" xml:space="preserve">
+    <value>Moved 1 file</value>
+  </data>
+  <data name="ProblemsSentence" xml:space="preserve">
+    <value>{0}. {1}.</value>
+  </data>
+  <data name="ProblemsSentenceListed" xml:space="preserve">
+    <value>{0}. {1}. The files are listed below.</value>
+  </data>
+  <data name="ProblemItem" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="ProblemsMore" xml:space="preserve">
+    <value>and {0} more</value>
+  </data>
+  <data name="ProblemsAnd" xml:space="preserve">
+    <value>{0} and {1}</value>
+  </data>
+  <data name="SkippedMany" xml:space="preserve">
+    <value>{0} were skipped</value>
+  </data>
+  <data name="SkippedOne" xml:space="preserve">
+    <value>1 was skipped</value>
+  </data>
+  <data name="NotCopied" xml:space="preserve">
+    <value>{0} could not be copied</value>
+  </data>
+  <data name="NotMoved" xml:space="preserve">
+    <value>{0} could not be moved</value>
+  </data>
+  <data name="SmallProblems" xml:space="preserve">
+    <value>Some files had small problems</value>
+  </data>
+  <data name="CancelledCopy" xml:space="preserve">
+    <value>The copy was stopped. Files copied so far are kept.</value>
+  </data>
+  <data name="CancelledMove" xml:space="preserve">
+    <value>The move was stopped. Files moved so far are in the destination; the rest are where they were.</value>
+  </data>
+  <data name="FailedNothingCopied" xml:space="preserve">
+    <value>Nothing was copied. {0}</value>
+  </data>
+  <data name="FailedUnexpected" xml:space="preserve">
+    <value>Ferry stopped because of an unexpected problem. Details are in the log.</value>
+  </data>
+  <data name="ButtonPause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="ButtonResume" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="ButtonCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="ButtonSource" xml:space="preserve">
+    <value>Source</value>
+  </data>
+  <data name="ButtonDestination" xml:space="preserve">
+    <value>Destination</value>
+  </data>
+  <data name="ButtonOpenDestination" xml:space="preserve">
+    <value>Open destination</value>
+  </data>
+  <data name="ButtonClose" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <!-- File-exists prompt -->
+  <data name="ConflictWindowTitle" xml:space="preserve">
+    <value>Ferry · {0}</value>
+  </data>
+  <data name="ConflictHeading" xml:space="preserve">
+    <value>This file is already there</value>
+  </data>
+  <data name="ConflictQuestion" xml:space="preserve">
+    <value> already exists in {0}. Which one do you want to keep?</value>
+  </data>
+  <data name="ConflictIncomingHeader" xml:space="preserve">
+    <value>The one you're copying</value>
+  </data>
+  <data name="ConflictExistingHeader" xml:space="preserve">
+    <value>Already there</value>
+  </data>
+  <data name="ConflictFrom" xml:space="preserve">
+    <value>From {0}</value>
+  </data>
+  <data name="ConflictIn" xml:space="preserve">
+    <value>In {0}</value>
+  </data>
+  <data name="ConflictSizeLabel" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="ConflictModifiedLabel" xml:space="preserve">
+    <value>Date modified</value>
+  </data>
+  <data name="ConflictNewerBadge" xml:space="preserve">
+    <value>Newer</value>
+  </data>
+  <data name="ConflictApplyToAll" xml:space="preserve">
+    <value>Apply to all remaining conflicts</value>
+  </data>
+  <data name="ConflictMore" xml:space="preserve">
+    <value>({0} more)</value>
+  </data>
+  <data name="ConflictReplace" xml:space="preserve">
+    <value>Replace</value>
+  </data>
+  <data name="ConflictSkip" xml:space="preserve">
+    <value>Skip</value>
+  </data>
+  <data name="ConflictKeepBoth" xml:space="preserve">
+    <value>Keep both</value>
+  </data>
+  <data name="ConflictKeepBothHint" xml:space="preserve">
+    <value>Keep both saves the new one as {0}</value>
+  </data>
+  <!-- Tooltips: every tooltip in Ferry.App lives in this section (tone: docs/design/*tooltip-copy-sheet*). -->
+  <data name="TipPause" xml:space="preserve">
+    <value>Stops copying for now. Nothing is lost; press Resume to carry on.</value>
+  </data>
+  <data name="TipResume" xml:space="preserve">
+    <value>Carries on copying from where it stopped.</value>
+  </data>
+  <data name="TipCancel" xml:space="preserve">
+    <value>Stops the copy. Files already copied stay where they are.</value>
+  </data>
+  <data name="TipCancelMove" xml:space="preserve">
+    <value>Stops the move. Files already moved stay where they are.</value>
+  </data>
+  <data name="TipSource" xml:space="preserve">
+    <value>Opens the folder the files came from.</value>
+  </data>
+  <data name="TipDestination" xml:space="preserve">
+    <value>Opens the folder the files are going to.</value>
+  </data>
+  <data name="TipReplace" xml:space="preserve">
+    <value>Puts the file you're copying in place of the one already there.</value>
+  </data>
+  <data name="TipSkip" xml:space="preserve">
+    <value>Leaves the file that's already there alone and doesn't copy this one.</value>
+  </data>
+  <data name="TipKeepBoth" xml:space="preserve">
+    <value>Keeps the file that's already there and saves the new one under a new name.</value>
+  </data>
+  <data name="TipApplyToAll" xml:space="preserve">
+    <value>Gives the same answer for every other file in this copy that's already there.</value>
+  </data>
+</root>

@@ -26,6 +26,71 @@ public static class Verifier
     }
 
     /// <summary>
+    /// True when every 4 KB block of <paramref name="destination"/> is either the same as in <paramref name="source"/> or all zeros: what a power
+    /// cut leaves of a copy whose data had not all reached the disk. False as soon as a block holds anything else, or when the lengths differ.
+    /// Read failures throw <see cref="FileSystemException"/>.
+    /// </summary>
+    public static async Task<bool> OnlyBlanksDifferAsync(IFileSystem fs, string source, string destination, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(fs);
+        ArgumentException.ThrowIfNullOrEmpty(source);
+        ArgumentException.ThrowIfNullOrEmpty(destination);
+        var original = fs.OpenRead(source, unbuffered: false);
+        await using (original.ConfigureAwait(false))
+        {
+            var copy = fs.OpenRead(destination, unbuffered: true);
+            await using (copy.ConfigureAwait(false))
+            {
+                var length = original.Length;
+                if (copy.Length != length)
+                {
+                    return false;
+                }
+
+                var pool = BufferPool.Shared;
+                var chunk = (int)Math.Min(ChunkSize, (Math.Max(length, 1) + Alignment - 1) / Alignment * Alignment);
+                var first = pool.Rent(chunk);
+                var second = pool.Rent(chunk);
+                try
+                {
+                    for (long offset = 0; offset < length; offset += chunk)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var want = (int)Math.Min(chunk, length - offset);
+                        if (await FillAsync(original, first.Memory[..chunk], offset, want, hop: false, ct).ConfigureAwait(false) != want
+                            || await FillAsync(copy, second.Memory[..chunk], offset, want, hop: false, ct).ConfigureAwait(false) != want
+                            || !SameOrBlank(first.Memory.Span[..want], second.Memory.Span[..want]))
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }
+                finally
+                {
+                    pool.Return(first);
+                    pool.Return(second);
+                }
+            }
+        }
+    }
+
+    private static bool SameOrBlank(ReadOnlySpan<byte> source, ReadOnlySpan<byte> copy)
+    {
+        for (var at = 0; at < copy.Length; at += Alignment)
+        {
+            var block = copy.Slice(at, Math.Min(Alignment, copy.Length - at));
+            if (!block.SequenceEqual(source.Slice(at, block.Length)) && block.ContainsAnyExcept((byte)0))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Hashes a whole file. A file that ends early just hashes what is there (so it will not match). Up to
     /// <see cref="FileCopier.PipelineDepth"/> reads of <see cref="FileCopier.DefaultBufferSizeBytes"/> are in flight at once; they are hashed
     /// in file order.

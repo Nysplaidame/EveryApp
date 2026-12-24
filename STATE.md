@@ -2,7 +2,24 @@
 
 Only mandatory start-of-session read. Keep under ~200 lines. `/handoff` replaces the ▶ START HERE block; history goes in `HANDOFF.md`.
 
-## ▶ START HERE (updated 2026-12-06, by Claude Opus 5.5 — M2 prep merged: ADR 0001 accepted, HDD timings, SOAK PASS with a cross-drive move)
+## ▶ START HERE (updated 2026-12-24, by Claude Opus 5.6 — PR #23 `feat/m2-thin-slice` → `main` open, CI fix pushed)
+
+- **Goal:** the user asked for a deep audit, then "Fix all five" (A1 to A5). Done and committed (912357d). The user asked for a PR of `feat/m2-thin-slice` into `main` (2026-12-24). Standing rules: `AGENTS.md`.
+- **A1, resume could overwrite a user's own file:** replaced without asking only if every 4 KB block is the source's or blank (`Verifier.OnlyBlanksDifferAsync`, `ResumeRecovery.RecheckAsync`). Ruled out: dropping the date rule (it repairs files after a power cut that also lost journal records); trusting identity plus date (loses a copy edited in place).
+- **A2, large selections failed:** the journal's header line may be 64 MB, other lines stay 64 KB; a failed `Create` removes its own file (`JobJournal.cs`).
+- **A3, one bad file date stopped the job:** dates outside 1601 to 9999 become the nearest valid one (`WindowsFileSystem.SafeDate`).
+- **A4, folder dates never kept:** `SetMetadata` works on folders; a resume also finishes folders made before the stop, recognised by creation date (`ResumeRecovery.MadeByThisJob`, `TreeJob.cs`). Ruled out: a new journal record kind (format v1 is frozen).
+- **A5, rescued file without its lost-parts report after a cancel:** the report write can't be cancelled (`FileCopier.cs`).
+- **Tests:** seen failing first for A1, A3, A4, A5; the three A2 Core tests in `JobJournalPartTests.cs` were not. Security review done inline; threat model updated.
+- **Proof command:** `./build.ps1 -Configuration Release` (non-administrator window): 1277 tests, 0 failed (2026-12-24, at 50c94c8). On GitHub: `gh pr checks 23`.
+- **Small, not fixed:** `ClipboardWatcherTests.Two_watchers_both_get_a_snapshot` is flaky; the CLI says "You can resume the saved job" after cancelling `verify` or a dry run; `SettingsStore.KeepAsBackup` does not catch access denied. Not audited: `NativeVolumeApi.cs`, `bench.ps1`, the rest of `soak.ps1`, `New-SigningCert.ps1`.
+- **PR #23 CI:** the first run failed at the locked restore (NU1004): `rollForward: latestFeature` gave CI SDK 10.0.405, the lock files hold the 10.0.404 compiler package. `global.json` now pins 10.0.404 with `rollForward: disable` (50c94c8). Ruled out: only refreshing the lock files (fails on PCs with 10.0.404, and again at the next SDK release). Cost: SDK updates are by hand, together with the lock files (README).
+- **Auto-fix is on** for PR #23 (the user asked): fix what the app reports, commit and push. Never merge or turn on auto-merge.
+- **Open for the user:** the hand checklist `docs/manual-tests/2026-12-08-ferry-ctrl-v-slice.md` has no results yet; merging PR #23. Before a release: signing and the SBOM must cover `Ferry.Helper.exe` and `Ferry.App.exe`.
+- **Next step:** if the checks on PR #23 fail again, fix the cause; when green, the user decides about merging.
+- **Touches:** `src/EveryApp.Core`, `src/Ferry.Engine`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
+
+### Before the audit (2026-12-06 to 2026-12-08)
 
 - **SOAK PASS (2026-12-06, second 4 h run, fixed `soak.ps1`, mixed set → NVMe, move to a second NVMe, seed 21908):** 7 cycles, 0 verify failures, 0 job failures, 0 leftover parts, 5 freezes, **2 kills during the cross-drive move, both resumed and checked** (this was the last untested soak case). Per-step growth: worst working set +0.15 %/h (move), handles +1.02 %/h (copy, 2.4 % rise over 144 min, under the 5 % floor); peaks copy 186 MB, move 182 MB, check 122 MB.
 
@@ -22,7 +39,8 @@ Only mandatory start-of-session read. Keep under ~200 lines. `/handoff` replaces
 - **New accepted risk:** a finished copy job is never resumed, so a power cut seconds after it ends can leave small files blank (threat model; possible fix: one drive flush at job end).
 - **M2 risk to carry:** Ferry's Ctrl+V hook will compete with copy tools like Ultracopier. Test with one running; decide detection/handling. Not yet in the spec.
 - **Waiting on the user:** reinstall FastCopy (and fill `bench.local.json`) for the HDD ratio; optional Explorer spike Part A `--swallow` (step 17+) and Part C; ADR 0001 manual tests R1–R21. Bench data is still on the test drives (`ferry-bench` folders, including the HDD copy) for reruns; the soak emptied its output folders.
-- **Next step:** start M2 (brainstorm → plan from the spec and ADR 0001). The M2 carry-overs from the sweep are listed at the end of the progress log. Open notes: the after-FastCopy slowdown (cause unknown); Storage Space runs pay ~0.56 s WMI; confirm a misaligned unbuffered write (mount point inside a destination) fails only that file; the copy step's handle count rose +1.02 %/h in the passing soak (under the 5 % floor; watch it in the next soak).
+- **M2 started as a thin slice (2026-12-08):** Ctrl+V in Explorer → tray helper → copy window → engine, with a simple file-exists prompt and a stock-paste fallback. Design approved 2026-12-08: `docs/superpowers/specs/2026-12-08-ferry-m2-thin-slice-design.md`. Plan: `docs/superpowers/plans/2026-12-08-ferry-m2-thin-slice.md` (13 tasks). Its first steps are gates for the user: ADR 0001 hand tests R1–R15 (Part A, ~15 min, with `--swallow`) and the WPF/WinUI start-up measurement (ADR 0002).
+- **Next step:** user reviews the plan and picks how to run it; then Task 1 (the user runs the paste hand tests) and Task 2 (start-up measurement → ADR 0002), both hard gates. The M2 carry-overs from the sweep are listed at the end of the progress log. Open notes: the after-FastCopy slowdown (cause unknown); Storage Space runs pay ~0.56 s WMI; confirm a misaligned unbuffered write (mount point inside a destination) fails only that file; the copy step's handle count rose +1.02 %/h in the passing soak (under the 5 % floor; watch it in the next soak).
 - **Touches (this update):** `soak.ps1`, `.gitignore`, `docs/adr/0001-explorer-interception.md`, the spec (§12), `docs/perf/results.md`, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
 
 ## Current state

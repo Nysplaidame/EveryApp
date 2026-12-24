@@ -1,0 +1,151 @@
+<Window x:Class="Ferry.App.Copy.CopyWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:copy="clr-namespace:Ferry.App.Copy"
+        Title="Ferry"
+        Width="480"
+        SizeToContent="Height"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True">
+    <!-- CenterScreen centres on the monitor under the mouse cursor. TODO(Task 13+): centre on the Explorer window's monitor once the helper passes its window. -->
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+        <!-- Colour only for meaning: blue working, amber paused or problems, green checking or done, red failed. Mid tones read on light and dark. -->
+        <SolidColorBrush x:Key="WorkingBrush" Color="#1F7AE0" />
+        <SolidColorBrush x:Key="PausedBrush" Color="#D99A00" />
+        <SolidColorBrush x:Key="DoneBrush" Color="#2E9E44" />
+        <SolidColorBrush x:Key="FailedBrush" Color="#D13438" />
+        <Style x:Key="StateBar" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+            <Setter Property="Height" Value="6" />
+            <Setter Property="Minimum" Value="0" />
+            <Setter Property="Maximum" Value="100" />
+            <Setter Property="Foreground" Value="{StaticResource WorkingBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static copy:JobState.Paused}">
+                    <Setter Property="Foreground" Value="{StaticResource PausedBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static copy:JobState.Verifying}">
+                    <Setter Property="Foreground" Value="{StaticResource DoneBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static copy:JobState.Finished}">
+                    <Setter Property="Foreground" Value="{StaticResource DoneBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static copy:JobState.FinishedWithProblems}">
+                    <Setter Property="Foreground" Value="{StaticResource PausedBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static copy:JobState.Failed}">
+                    <Setter Property="Foreground" Value="{StaticResource FailedBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="StateIcon" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static copy:JobState.Finished}">
+                    <Setter Property="Text" Value="&#xE73E;" />
+                    <Setter Property="Foreground" Value="{StaticResource DoneBrush}" />
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static copy:JobState.FinishedWithProblems}">
+                    <Setter Property="Text" Value="&#xE7BA;" />
+                    <Setter Property="Foreground" Value="{StaticResource PausedBrush}" />
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="{x:Static copy:JobState.Failed}">
+                    <Setter Property="Text" Value="&#xEA39;" />
+                    <Setter Property="Foreground" Value="{StaticResource FailedBrush}" />
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Dim" TargetType="TextBlock">
+            <Setter Property="Opacity" Value="0.72" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20,12,20,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="16" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Title, where from and to, and the top buttons -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Style="{StaticResource StateIcon}" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding FromTo}" Style="{StaticResource Dim}" Margin="0,2,0,0" ToolTip="{Binding FromTo}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
+                <Button x:Name="PauseButton" TabIndex="0" MinWidth="84" Margin="0,0,8,0" Command="{Binding PauseCommand}"
+                        Visibility="{Binding ShowPause, Converter={StaticResource Visible}}" />
+                <Button x:Name="ResumeButton" TabIndex="0" MinWidth="84" Margin="0,0,8,0" Command="{Binding ResumeCommand}"
+                        Style="{DynamicResource AccentButtonStyle}"
+                        Visibility="{Binding ShowResume, Converter={StaticResource Visible}}" />
+                <Button x:Name="CancelButton" TabIndex="1" MinWidth="84" Command="{Binding CancelCommand}"
+                        Visibility="{Binding IsActive, Converter={StaticResource Visible}}" />
+                <Button x:Name="OpenDestinationButton" TabIndex="0" Margin="0,0,8,0" Command="{Binding OpenDestinationCommand}"
+                        Style="{DynamicResource AccentButtonStyle}"
+                        Visibility="{Binding IsEnded, Converter={StaticResource Visible}}" />
+                <Button x:Name="CloseButton" TabIndex="1" MinWidth="84" Click="OnCloseClick"
+                        Visibility="{Binding IsEnded, Converter={StaticResource Visible}}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Percent and time left -->
+        <Grid Grid.Row="1" Margin="0,14,0,6" Visibility="{Binding IsActive, Converter={StaticResource Visible}}">
+            <TextBlock Text="{Binding PercentText}" FontSize="32" FontWeight="SemiBold" HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding TimeLeftText}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+        </Grid>
+
+        <ProgressBar x:Name="JobBar" Grid.Row="2" Style="{StaticResource StateBar}" Value="{Binding Percent, Mode=OneWay}" Margin="0,6,0,0" />
+
+        <TextBlock Grid.Row="3" Text="{Binding SummaryLine}" Style="{StaticResource Dim}" Margin="0,8,0,0"
+                   Visibility="{Binding IsActive, Converter={StaticResource Visible}}" />
+
+        <!-- The current file while running; the closing sentence once ended -->
+        <Grid Grid.Row="4" Margin="0,12,0,0">
+            <Grid Visibility="{Binding IsActive, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding CurrentFileName}" TextTrimming="CharacterEllipsis" Margin="0,0,96,0" />
+                <TextBlock Text="{Binding CurrentFileText}" Style="{StaticResource Dim}" HorizontalAlignment="Right" />
+            </Grid>
+            <TextBlock Text="{Binding FinishedText}" TextWrapping="Wrap"
+                       Visibility="{Binding IsEnded, Converter={StaticResource Visible}}" AutomationProperties.LiveSetting="Assertive" />
+        </Grid>
+
+        <!-- The files that failed, once the job has ended with problems -->
+        <ScrollViewer Grid.Row="5" MaxHeight="180" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" Focusable="False"
+                      Visibility="{Binding HasProblemItems, Converter={StaticResource Visible}}">
+            <ItemsControl ItemsSource="{Binding ProblemItems}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" Style="{StaticResource Dim}" ToolTip="{Binding}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Bottom buttons -->
+        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="SourceButton" TabIndex="2" Margin="0,0,8,0" Command="{Binding OpenSourceCommand}" />
+            <Button x:Name="DestinationButton" TabIndex="3" Command="{Binding OpenDestinationCommand}" />
+        </StackPanel>
+    </Grid>
+</Window>

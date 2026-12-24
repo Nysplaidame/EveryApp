@@ -171,8 +171,9 @@ internal sealed partial class ResumeRecovery
     /// last records, so this does not rely on a done record. The file counts as this job's own only if it is a plain file in the same folder as
     /// the normal name, inside the destination, the source's size, and either the very object a journaled part file of this item was (a
     /// rename keeps it) or, under the item's normal name only, dated like the source (its dates were kept) or within the job's run. A file
-    /// under another name (e.g. "name (2).ext") is never trusted by its dates, which come from the journal itself. A file changed after the job
-    /// stopped is not this job's own and is left to the conflict rule.
+    /// under another name (e.g. "name (2).ext") is never trusted by its dates, which come from the journal itself. None of that proves whose data
+    /// the file holds, so it is only called damaged when every block is the source's or blank, as a power cut leaves it. A file holding any other
+    /// data (the user's own, or a copy changed after the job stopped) is left to the conflict rule.
     /// </summary>
     public async Task<Recheck> RecheckAsync(TreeItem item, HashAlgorithmKind algorithm, CancellationToken ct)
     {
@@ -192,7 +193,14 @@ internal sealed partial class ResumeRecovery
         try
         {
             var source = await Verifier.HashAsync(_fs, item.Entry.FullPath, unbuffered: false, algorithm, ct).ConfigureAwait(false);
-            return new Recheck(await Verifier.MatchesAsync(_fs, target, source, algorithm, ct).ConfigureAwait(false) ? RecheckResult.Intact : RecheckResult.Damaged, key);
+            if (await Verifier.MatchesAsync(_fs, target, source, algorithm, ct).ConfigureAwait(false))
+            {
+                return new Recheck(RecheckResult.Intact, key);
+            }
+
+            // Dates and even the file's identity can belong to data the user put there. Only a file with nothing of its own in it is replaced.
+            return new Recheck(
+                await Verifier.OnlyBlanksDifferAsync(_fs, item.Entry.FullPath, target, ct).ConfigureAwait(false) ? RecheckResult.Damaged : RecheckResult.NotOurs, key);
         }
         catch (FileSystemException)
         {
@@ -212,6 +220,12 @@ internal sealed partial class ResumeRecovery
 
     private bool DatedLikeOurs(FileEntry existing, TreeItem item) =>
         existing.LastWriteTimeUtc == item.Entry.LastWriteTimeUtc || WithinJob(existing.LastWriteTimeUtc);
+
+    /// <summary>
+    /// A folder already in the destination that this job made before it stopped (created while the job ran), so its dates, attributes and
+    /// permissions are still to be set.
+    /// </summary>
+    public bool MadeByThisJob(FileEntry folder) => IsResume && WithinJob(folder.CreationTimeUtc);
 
     /// <summary>Written while the job ran: from its start to a minute after the journal was last written (that time can be a little early).</summary>
     private bool WithinJob(DateTime when) =>
@@ -258,7 +272,7 @@ internal enum RecheckResult
     /// <summary>This job's file, holding exactly the source's data.</summary>
     Intact,
 
-    /// <summary>This job's file, but its data does not match (a power cut): replace it.</summary>
+    /// <summary>This job's file with some of its data blank and nothing else in it (a power cut): replace it.</summary>
     Damaged,
 }
 

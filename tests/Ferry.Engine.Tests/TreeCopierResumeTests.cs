@@ -372,4 +372,136 @@ public class TreeCopierResumeTests : TreeCopierTestBase
         Assert.Equal(1, resumed.Skipped); // the user's rule (Skip) decides, as for any file that is not this job's own
         Assert.Equal(edited, _rig.Mem.ReadAllBytes(@"D:\dst\src\a.bin"));
     }
+
+    [Fact]
+    public async Task Resume_UsersOwnFileWithTheSourcesSizeAndDate_IsKeptUnderSkip()
+    {
+        Add(@"C:\src\a.bin", 10_000, seed: 1);
+        Add(@"C:\src\b.bin", 10_000, seed: 2);
+        var users = Bytes(10_000, seed: 77);
+        _rig.Mem.AddFile(@"D:\dst\src\a.bin", users); // there before the job, with other data
+        SetTimes(@"D:\dst\src\a.bin", _rig.Mem.GetEntry(@"C:\src\a.bin").LastWriteTimeUtc);
+        var id = await StoppedAtBAsync();
+
+        var resumed = await _rig.ResumeAsync(id);
+
+        Assert.Equal(1, resumed.Skipped);
+        Assert.Equal(users, _rig.Mem.ReadAllBytes(@"D:\dst\src\a.bin"));
+    }
+
+    [Fact]
+    public async Task Resume_CopyEditedInPlaceAfterTheJobStopped_IsKeptUnderSkip()
+    {
+        Add(@"C:\src\a.bin", 10_000, seed: 1);
+        Add(@"C:\src\b.bin", 10_000, seed: 2);
+        var id = await StoppedAtBAsync();
+        var edited = Bytes(10_000, seed: 77);
+        await using (var write = _rig.Mem.OpenWriteExisting(@"D:\dst\src\a.bin", unbuffered: false))
+        {
+            await write.WriteAsync(edited, 0, Ct); // still the very file the job wrote, now with the user's data
+        }
+
+        SetTimes(@"D:\dst\src\a.bin", DateTime.UtcNow.AddHours(2));
+
+        var resumed = await _rig.ResumeAsync(id);
+
+        Assert.Equal(1, resumed.Skipped);
+        Assert.Equal(edited, _rig.Mem.ReadAllBytes(@"D:\dst\src\a.bin"));
+    }
+
+    [Fact]
+    public async Task Resume_CopyLeftPartlyBlankByPowerCut_IsReplaced()
+    {
+        Add(@"C:\src\a.bin", 10_000, seed: 1);
+        Add(@"C:\src\b.bin", 10_000, seed: 2);
+        var id = await StoppedAtBAsync();
+        var partly = _rig.Mem.ReadAllBytes(@"C:\src\a.bin");
+        Array.Clear(partly, 4096, partly.Length - 4096); // the first 4 KB reached the disk, the rest did not
+        _rig.Mem.AddFile(@"D:\dst\src\a.bin", partly);
+        SetTimes(@"D:\dst\src\a.bin", _rig.Mem.GetEntry(@"C:\src\a.bin").LastWriteTimeUtc);
+
+        var resumed = await _rig.ResumeAsync(id);
+
+        Assert.Equal(0, resumed.Skipped);
+        Assert.Equal(_rig.Mem.ReadAllBytes(@"C:\src\a.bin"), _rig.Mem.ReadAllBytes(@"D:\dst\src\a.bin"));
+    }
+
+    [Fact]
+    public async Task ManyLongSources_AreCopied_AndTheJobCanBeResumed()
+    {
+        var folder = @"C:\" + new string('f', 150);
+        var sources = Enumerable.Range(0, 1000).Select(i => $@"{folder}\file{i:0000}.txt").ToArray();
+        foreach (var source in sources)
+        {
+            AddText(source, source);
+        }
+
+        _rig.Faults.FailRead(sources[^1], 0, IoErrorKind.AccessDenied, times: 1);
+        var id = Guid.NewGuid();
+        var first = await _rig.RunAsync(sources, @"D:\dst", new CopyOptions { IfUnreadable = FailureRule.Stop }, jobId: id);
+        Assert.InRange(first.Copied, 1, 999);
+
+        await _rig.ResumeAsync(id);
+
+        Assert.All(sources, s => Assert.Equal(s, Text(@"D:\dst\" + Path.GetFileName(s))));
+    }
+
+    [Fact]
+    public async Task Resume_FoldersTheJobMadeBeforeACrash_GetTheirDates()
+    {
+        Add(@"C:\src\sub\a.bin", 100, seed: 1);
+        SetTimes(@"C:\src\sub", LongAgo);
+        _rig.Fs.BeforeSetMetadata = _ => throw new SimulatedCrashException();
+        var id = Guid.NewGuid();
+        await Assert.ThrowsAsync<SimulatedCrashException>(() => _rig.RunAsync([@"C:\src"], @"D:\dst", jobId: id));
+        _rig.Fs.BeforeSetMetadata = null;
+
+        await _rig.ResumeAsync(id);
+
+        Assert.Equal(LongAgo, _rig.Mem.GetEntry(@"D:\dst\src\sub").LastWriteTimeUtc);
+    }
+
+    [Fact]
+    public async Task Resume_FoldersDatedWhenTheJobStopped_GetTheirDatesAgain()
+    {
+        Add(@"C:\src\sub\a.bin", 10_000, seed: 1);
+        Add(@"C:\src\sub\b.bin", 10_000, seed: 2);
+        SetTimes(@"C:\src\sub", LongAgo);
+        _rig.Faults.FailRead(@"C:\src\sub\b.bin", 0, IoErrorKind.AccessDenied, times: 1);
+        var id = Guid.NewGuid();
+        await _rig.RunAsync([@"C:\src"], @"D:\dst", new CopyOptions { IfUnreadable = FailureRule.Stop }, jobId: id);
+        _rig.Fs.ClearLog();
+
+        await _rig.ResumeAsync(id); // adds b.bin, which on a real drive changes the folder's date
+
+        Assert.Contains(@"SetMetadata D:\dst\src\sub", _rig.Fs.Log);
+    }
+
+    [Fact]
+    public async Task Resume_FolderThatWasThereBeforeTheJob_KeepsItsDates()
+    {
+        Add(@"C:\src\sub\a.bin", 100, seed: 1);
+        _rig.Mem.AddFile(@"D:\dst\src\sub\users.txt", [1]);
+        SetTimes(@"D:\dst\src\sub", LongAgo);
+        _rig.Fs.BeforeSetMetadata = _ => throw new SimulatedCrashException();
+        var id = Guid.NewGuid();
+        await Assert.ThrowsAsync<SimulatedCrashException>(() => _rig.RunAsync([@"C:\src"], @"D:\dst", jobId: id));
+        _rig.Fs.BeforeSetMetadata = null;
+        _rig.Fs.ClearLog();
+
+        await _rig.ResumeAsync(id);
+
+        Assert.DoesNotContain(@"SetMetadata D:\dst\src\sub", _rig.Fs.Log);
+    }
+
+    private static readonly DateTime LongAgo = new(2019, 5, 6, 7, 8, 9, DateTimeKind.Utc);
+
+    /// <summary>Copies C:\src under the skip rule; b.bin can't be read once, so the job stops and can be resumed.</summary>
+    private async Task<Guid> StoppedAtBAsync()
+    {
+        _rig.Faults.FailRead(@"C:\src\b.bin", 0, IoErrorKind.AccessDenied, times: 1);
+        var id = Guid.NewGuid();
+        await _rig.RunAsync([@"C:\src"], @"D:\dst", new CopyOptions { IfUnreadable = FailureRule.Stop, IfExists = ConflictRule.Skip }, jobId: id);
+        return id;
+    }
 }
