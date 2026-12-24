@@ -114,7 +114,7 @@ internal static class CliApplication
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            return output.Result(ExitCodes.Cancelled, "Cancelled. You can resume the saved job.");
+            return output.Result(ExitCodes.Cancelled, CancelledMessage(output.JobId));
         }
         catch (ArgumentException ex)
         {
@@ -282,6 +282,27 @@ internal static class CliApplication
         }
 
         return output.Result(problems ? ExitCodes.Problems : ExitCodes.Success, "Job history listed.");
+    }
+
+    private static string CancelledMessage(Guid? jobId) => CancelledMessage(jobId, () => AppPaths.Jobs);
+
+    /// <summary>Only offers a resume when an unfinished saved job is really there: checks, dry runs and early cancels save none.</summary>
+    internal static string CancelledMessage(Guid? jobId, Func<string> jobsDirectory)
+    {
+        const string cancelled = "Cancelled.";
+        if (jobId is not { } id)
+        {
+            return cancelled;
+        }
+
+        try
+        {
+            return SavedJob.Read(jobsDirectory(), id).IsFinished ? cancelled : "Cancelled. You can resume the saved job.";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return cancelled; // no saved job, or one that could not be resumed anyway
+        }
     }
 
     private static int Finish(CopyResult result, CliOutput output)

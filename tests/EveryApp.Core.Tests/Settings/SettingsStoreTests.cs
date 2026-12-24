@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json.Serialization;
 using EveryApp.Core.Settings;
 
@@ -59,6 +61,36 @@ public sealed class SettingsStoreTests : IDisposable
         var backups = Directory.GetFiles(_dir, "settings.corrupt-*.json");
         Assert.Single(backups);
         Assert.Equal("{ not json at all", File.ReadAllText(backups[0]));
+    }
+
+    [Fact]
+    public void Settings_CorruptFileThatCannotBeRenamed_ReturnsDefaultsAndLeavesTheFile()
+    {
+        var store = NewStore(out var file);
+        File.WriteAllText(file, "{ not json at all");
+        var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+        var fileRule = new FileSystemAccessRule(everyone, FileSystemRights.Delete, AccessControlType.Deny);
+        var folderRule = new FileSystemAccessRule(everyone, FileSystemRights.DeleteSubdirectoriesAndFiles, AccessControlType.Deny);
+        var folder = new DirectoryInfo(_dir);
+        var info = new FileInfo(file);
+        var fileSecurity = info.GetAccessControl();
+        var folderSecurity = folder.GetAccessControl();
+        fileSecurity.AddAccessRule(fileRule);
+        folderSecurity.AddAccessRule(folderRule);
+        info.SetAccessControl(fileSecurity);
+        folder.SetAccessControl(folderSecurity);
+        try
+        {
+            Assert.Equal("default", store.Load().Name);
+            Assert.Equal("{ not json at all", File.ReadAllText(file));
+        }
+        finally
+        {
+            folderSecurity.RemoveAccessRule(folderRule);
+            fileSecurity.RemoveAccessRule(fileRule);
+            folder.SetAccessControl(folderSecurity);
+            info.SetAccessControl(fileSecurity);
+        }
     }
 
     [Fact]

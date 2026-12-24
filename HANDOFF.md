@@ -4,6 +4,22 @@ Newest at the top. Each entry: `## <what> — <date> (<agent>)`, ≤10 lines, en
 Keep under ~300 lines; move older entries to `docs/archive/HANDOFF-history-<from>-<to>.md` in the same commit.
 Live state belongs in `STATE.md`; plan-execution detail in the superpowers progress log; decisions in `docs/adr/`.
 
+## Three small known problems fixed — 24 December 2026 (Claude)
+
+On `fix/small-known-problems` (PR #25 into `main`, open; built on PR #24's branch, so merge that first). Details in `STATE.md`.
+- The clipboard watcher looks again when another program kept the clipboard busy; before, Ferry missed that copy until the next one.
+- Cancelling a check, a dry run or a preview no longer offers to resume a job that was never saved.
+- A damaged settings file that may not be renamed no longer stops loading; defaults are used.
+- Last full build: 1280 tests, 0 failed; the clipboard tests then passed 9 of 9 reruns (2026-12-24). Security check of the clipboard change done inline: no findings.
+Touches: `src/Ferry.Helper`, `src/Ferry.Cli`, `src/EveryApp.Core`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
+
+## Helper and copy window added to release signing and SBOM — 24 December 2026 (Claude)
+
+PR #23 merged (c12b074). On `feat/release-helper-and-window` (PR #24 into `main`, open, Auto-fix on): the release now builds, signs and lists all three Ferry programs, with one SBOM each. Details and what is not yet checked are in `STATE.md`.
+- The old CLI SBOM marked shipped libraries as "excluded"; fixed with CycloneDX's `-rs`. SBOM files are now named per program instead of `bom.json`.
+- `./build.ps1 -Configuration Release`: 1277 tests, 0 failed.
+Touches: `.github/workflows/release.yml`, `build.ps1`, `scripts/New-ReleaseFiles.ps1`, `docs/security/threat-model.md`, `README.md`, `STATE.md`, `HANDOFF.md`.
+
 ## PR #23 opened, CI restore failure fixed — 24 December 2026 (Claude)
 
 `feat/m2-thin-slice` pushed; PR #23 into `main` is open and ready for review, with Auto-fix on.
