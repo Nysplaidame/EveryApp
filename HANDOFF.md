@@ -4,6 +4,13 @@ Newest at the top. Each entry: `## <what> — <date> (<agent>)`, ≤10 lines, en
 Keep under ~300 lines; move older entries to `docs/archive/HANDOFF-history-<from>-<to>.md` in the same commit.
 Live state belongs in `STATE.md`; plan-execution detail in the superpowers progress log; decisions in `docs/adr/`.
 
+## Helper and copy window added to release signing and SBOM — 24 December 2026 (Claude)
+
+PR #23 merged (c12b074). On `feat/release-helper-and-window`: the release now builds, signs and lists all three Ferry programs, with one SBOM each. Details and what is not yet checked are in `STATE.md`.
+- The old CLI SBOM marked shipped libraries as "excluded"; fixed with CycloneDX's `-rs`. SBOM files are now named per program instead of `bom.json`.
+- `./build.ps1 -Configuration Release`: 1277 tests, 0 failed.
+Touches: `.github/workflows/release.yml`, `build.ps1`, `scripts/New-ReleaseFiles.ps1`, `docs/security/threat-model.md`, `README.md`, `STATE.md`, `HANDOFF.md`.
+
 ## PR #23 opened, CI restore failure fixed — 24 December 2026 (Claude)
 
 `feat/m2-thin-slice` pushed; PR #23 into `main` is open and ready for review, with Auto-fix on.
