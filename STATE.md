@@ -2,7 +2,7 @@
 
 Only mandatory start-of-session read. Keep under ~200 lines. `/handoff` replaces the ▶ START HERE block; history goes in `HANDOFF.md`.
 
-## ▶ START HERE (updated 2026-12-23, by Claude Opus 5.6 — audit bugs A1 to A5 fixed on `feat/m2-thin-slice`, PR to `main` opened)
+## ▶ START HERE (updated 2026-12-24, by Claude Opus 5.6 — PR #23 `feat/m2-thin-slice` → `main` open, CI fix pushed)
 
 - **Goal:** the user asked for a deep audit, then "Fix all five" (A1 to A5). Done and committed (912357d). The user asked for a PR of `feat/m2-thin-slice` into `main` (2026-12-24). Standing rules: `AGENTS.md`.
 - **A1, resume could overwrite a user's own file:** replaced without asking only if every 4 KB block is the source's or blank (`Verifier.OnlyBlanksDifferAsync`, `ResumeRecovery.RecheckAsync`). Ruled out: dropping the date rule (it repairs files after a power cut that also lost journal records); trusting identity plus date (loses a copy edited in place).
@@ -11,9 +11,12 @@ Only mandatory start-of-session read. Keep under ~200 lines. `/handoff` replaces
 - **A4, folder dates never kept:** `SetMetadata` works on folders; a resume also finishes folders made before the stop, recognised by creation date (`ResumeRecovery.MadeByThisJob`, `TreeJob.cs`). Ruled out: a new journal record kind (format v1 is frozen).
 - **A5, rescued file without its lost-parts report after a cancel:** the report write can't be cancelled (`FileCopier.cs`).
 - **Tests:** seen failing first for A1, A3, A4, A5; the three A2 Core tests in `JobJournalPartTests.cs` were not. Security review done inline; threat model updated.
-- **Proof command:** `./build.ps1` (non-administrator window): 1277 tests, 0 failed (2026-12-23).
+- **Proof command:** `./build.ps1 -Configuration Release` (non-administrator window): 1277 tests, 0 failed (2026-12-24, at 50c94c8). On GitHub: `gh pr checks 23`.
 - **Small, not fixed:** `ClipboardWatcherTests.Two_watchers_both_get_a_snapshot` is flaky; the CLI says "You can resume the saved job" after cancelling `verify` or a dry run; `SettingsStore.KeepAsBackup` does not catch access denied. Not audited: `NativeVolumeApi.cs`, `bench.ps1`, the rest of `soak.ps1`, `New-SigningCert.ps1`.
-- **Next step:** get CI and CodeQL green on PR #23. The first run failed at the locked restore (NU1004): CI took SDK 10.0.405, the lock files hold the 10.0.404 compiler package, so `global.json` now pins 10.0.404 exactly. Merging is the user's decision.
+- **PR #23 CI:** the first run failed at the locked restore (NU1004): `rollForward: latestFeature` gave CI SDK 10.0.405, the lock files hold the 10.0.404 compiler package. `global.json` now pins 10.0.404 with `rollForward: disable` (50c94c8). Ruled out: only refreshing the lock files (fails on PCs with 10.0.404, and again at the next SDK release). Cost: SDK updates are by hand, together with the lock files (README).
+- **Auto-fix is on** for PR #23 (the user asked): fix what the app reports, commit and push. Never merge or turn on auto-merge.
+- **Open for the user:** the hand checklist `docs/manual-tests/2026-12-08-ferry-ctrl-v-slice.md` has no results yet; merging PR #23. Before a release: signing and the SBOM must cover `Ferry.Helper.exe` and `Ferry.App.exe`.
+- **Next step:** if the checks on PR #23 fail again, fix the cause; when green, the user decides about merging.
 - **Touches:** `src/EveryApp.Core`, `src/Ferry.Engine`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
 
 ### Before the audit (2026-12-06 to 2026-12-08)

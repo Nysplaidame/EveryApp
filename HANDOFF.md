@@ -4,9 +4,16 @@ Newest at the top. Each entry: `## <what> — <date> (<agent>)`, ≤10 lines, en
 Keep under ~300 lines; move older entries to `docs/archive/HANDOFF-history-<from>-<to>.md` in the same commit.
 Live state belongs in `STATE.md`; plan-execution detail in the superpowers progress log; decisions in `docs/adr/`.
 
+## PR #23 opened, CI restore failure fixed — 24 December 2026 (Claude)
+
+`feat/m2-thin-slice` pushed; PR #23 into `main` is open and ready for review, with Auto-fix on.
+- Both checks failed at the locked restore because CI used a newer SDK. `global.json` now pins 10.0.404 exactly (50c94c8); details in `STATE.md`.
+- `./build.ps1 -Configuration Release`: 1277 tests, 0 failed.
+Touches: `global.json`, `README.md`, `STATE.md`, `HANDOFF.md`.
+
 ## Audit bugs A1 to A5 fixed — 23 December 2026 (Claude)
 
-All five are fixed on `feat/m2-thin-slice` and committed; PR to `main` opened 24 December. Details, ruled-out designs and leftovers are in `STATE.md`. The first CI run failed because CI used a newer SDK than the lock files; `global.json` now pins 10.0.404 exactly.
+All five are fixed on `feat/m2-thin-slice` and committed; PR to `main` opened 24 December. Details, ruled-out designs and leftovers are in `STATE.md`.
 - `./build.ps1`: 1277 tests, 0 failed. Security review done inline: nothing to fix, one new accepted risk (folders recognised by creation date on resume).
 - Behaviour change: on resume, a same-size file holding any data that is not the source's now goes to the conflict rule.
 Touches: `src/EveryApp.Core`, `src/Ferry.Engine`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
