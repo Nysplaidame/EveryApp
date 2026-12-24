@@ -132,7 +132,7 @@
           "Microsoft.Extensions.FileSystemGlobbing": "[10.0.14, )",
           "Serilog": "[4.3.0, )",
           "Serilog.Sinks.File": "[7.0.0, )",
-          "System.IO.Hashing": "[10.0.14, )",
+          "System.IO.Hashing": "[11.0.1, )",
           "System.Management": "[10.0.14, )"
         }
       },
@@ -146,7 +146,8 @@
       "ferry.engine": {
         "type": "Project",
         "dependencies": {
-          "EveryApp.Core": "[1.0.0, )"
+          "EveryApp.Core": "[1.0.0, )",
+          "System.IO.Hashing": "[11.0.1, )"
         }
       },
       "ferry.handoff": {
@@ -175,9 +176,9 @@
       },
       "System.IO.Hashing": {
         "type": "CentralTransitive",
-        "requested": "[10.0.14, )",
-        "resolved": "10.0.14",
-        "contentHash": "lVqovhCt3HlZe7ONG5ydaj6BYwYI004gldVfMMkJl/lR5ueeCtWNpW4nejOX75sPmzm8vXCxB69GqwHaYCnyUQ=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "ES2UAKbqf2VlwjGDGDj3kosrDEJ9BtEQ45MBmNKZ72wXgGsyyuv+FDORkunOYfWgf14PVbSFzLwaOeBgyXZwTg=="
       },
       "System.Management": {
         "type": "CentralTransitive",
