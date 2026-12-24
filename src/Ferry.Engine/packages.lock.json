@@ -2,6 +2,21 @@
   "version": 2,
   "dependencies": {
     "net10.0-windows7.0": {
+      "Serilog": {
+        "type": "Direct",
+        "requested": "[4.4.2, )",
+        "resolved": "4.4.2",
+        "contentHash": "EHiwlKBDv4JwehMjA9PAFyWVLAuWaxQIwj22mDsBuNC4CQlSWNld7G4b/zI945Im/sgcW+IcBzljCGg8D9kkng=="
+      },
+      "Serilog.Sinks.File": {
+        "type": "Direct",
+        "requested": "[8.0.0, )",
+        "resolved": "8.0.0",
+        "contentHash": "qqLAP6BHLoOLsrwC/zsAFu/D60EyCUNyeYKtXkfF1nP6wVcJIlWRrE8hSZhpjeRrHgpL53lB+BSd1iKgITJ6AA==",
+        "dependencies": {
+          "Serilog": "4.4.2"
+        }
+      },
       "System.CodeDom": {
         "type": "Transitive",
         "resolved": "10.0.14",
@@ -11,8 +26,8 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.FileSystemGlobbing": "[10.0.14, )",
-          "Serilog": "[4.3.0, )",
-          "Serilog.Sinks.File": "[7.0.0, )",
+          "Serilog": "[4.4.2, )",
+          "Serilog.Sinks.File": "[8.0.0, )",
           "System.IO.Hashing": "[10.0.14, )",
           "System.Management": "[10.0.14, )"
         }
@@ -22,21 +37,6 @@
         "requested": "[10.0.14, )",
         "resolved": "10.0.14",
         "contentHash": "xt6c/PWLL6+CiBiZA3PWRSfkwcPh+HCwiOLrgSUkhzBT7lrT/+QpIKPeuCQyDPspwOuG1q0cbJhuiGpRjr4UNQ=="
-      },
-      "Serilog": {
-        "type": "CentralTransitive",
-        "requested": "[4.3.0, )",
-        "resolved": "4.3.0",
-        "contentHash": "+cDryFR0GRhsGOnZSKwaDzRRl4MupvJ42FhCE4zhQRVanX0Jpg6WuCBk59OVhVDPmab1bB+nRykAnykYELA9qQ=="
-      },
-      "Serilog.Sinks.File": {
-        "type": "CentralTransitive",
-        "requested": "[7.0.0, )",
-        "resolved": "7.0.0",
-        "contentHash": "fKL7mXv7qaiNBUC71ssvn/dU0k9t0o45+qm2XgKAlSt19xF+ijjxyA3R6HmCgfKEKwfcfkwWjayuQtRueZFkYw==",
-        "dependencies": {
-          "Serilog": "4.2.0"
-        }
       },
       "System.IO.Hashing": {
         "type": "CentralTransitive",
