@@ -362,8 +362,9 @@ public sealed class FileCopier
             var warning = options.KeepDatesAndAttributes ? ApplyMetadata(source, destination, before) : null;
             if (transfer.Lost.Count > 0)
             {
+                // Not cancellable: the file already has its real name, so its blank parts must be written down.
                 var rescueWarning = await new LostReport(_fs, _time).WriteAsync(source, destination, transfer.Lost,
-                    hooks?.MustBeUnder ?? Path.GetDirectoryName(originalFinalPath), ct).ConfigureAwait(false);
+                    hooks?.MustBeUnder ?? Path.GetDirectoryName(originalFinalPath), CancellationToken.None).ConfigureAwait(false);
                 warning = warning is null ? rescueWarning : rescueWarning with { Message = rescueWarning.Message + "; " + (warning.Message.StartsWith("The ", StringComparison.Ordinal) ? "the " + warning.Message[4..] : warning.Message) };
             }
 

@@ -220,8 +220,18 @@ public sealed partial class WindowsFileSystem(AlignedBufferPool? pool = null) : 
         try
         {
             var p = Normalize(path);
-            File.SetCreationTimeUtc(p, creationUtc);
-            File.SetLastWriteTimeUtc(p, lastWriteUtc);
+            if (attributes.HasFlag(FileAttributes.Directory))
+            {
+                // Windows refuses to open a folder the way the File methods do.
+                Directory.SetCreationTimeUtc(p, creationUtc);
+                Directory.SetLastWriteTimeUtc(p, lastWriteUtc);
+            }
+            else
+            {
+                File.SetCreationTimeUtc(p, creationUtc);
+                File.SetLastWriteTimeUtc(p, lastWriteUtc);
+            }
+
             File.SetAttributes(p, attributes);
         }
         catch (Exception ex) when (IsTranslatable(ex))
@@ -663,8 +673,17 @@ public sealed partial class WindowsFileSystem(AlignedBufferPool? pool = null) : 
             attrs.HasFlag(FileAttributes.ReparsePoint) ? QueryReparseTag(handle) : 0);
 
         static DateTime ToUtc(FILETIME ft) =>
-            DateTime.FromFileTimeUtc(((long)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime);
+            SafeDate(((long)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime);
     }
+
+    /// <summary>
+    /// A stored date as a <see cref="DateTime"/>. A damaged or badly written file can carry one outside the years 1601 to 9999, which .NET
+    /// refuses; it becomes the nearest date that fits, so one odd file never stops a whole folder from being read.
+    /// </summary>
+    private static DateTime SafeDate(long fileTime) =>
+        DateTime.FromFileTimeUtc(Math.Clamp(fileTime, 0, LatestFileTime));
+
+    private static readonly long LatestFileTime = DateTime.MaxValue.Ticks - new DateTime(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 
     private static unsafe uint QueryReparseTag(SafeFileHandle handle)
     {
@@ -778,8 +797,8 @@ public sealed partial class WindowsFileSystem(AlignedBufferPool? pool = null) : 
             dirPrefix + name,
             length,
             attributes,
-            DateTime.FromFileTimeUtc(created),
-            DateTime.FromFileTimeUtc(written),
+            SafeDate(created),
+            SafeDate(written),
             attributes.HasFlag(FileAttributes.ReparsePoint),
             id,
             serial,

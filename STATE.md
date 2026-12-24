@@ -2,7 +2,21 @@
 
 Only mandatory start-of-session read. Keep under ~200 lines. `/handoff` replaces the ▶ START HERE block; history goes in `HANDOFF.md`.
 
-## ▶ START HERE (updated 2026-12-06, by Claude Opus 5.5 — M2 prep merged: ADR 0001 accepted, HDD timings, SOAK PASS with a cross-drive move)
+## ▶ START HERE (updated 2026-12-23, by Claude Opus 5.6 — audit bugs A1 to A5 fixed on `feat/m2-thin-slice`, committed, not pushed)
+
+- **Goal:** the user asked for a deep audit, then "Fix all five" (A1 to A5). Done and committed on top of 6e55ee0. No push or PR asked for yet. Standing rules: `AGENTS.md`.
+- **A1, resume could overwrite a user's own file:** replaced without asking only if every 4 KB block is the source's or blank (`Verifier.OnlyBlanksDifferAsync`, `ResumeRecovery.RecheckAsync`). Ruled out: dropping the date rule (it repairs files after a power cut that also lost journal records); trusting identity plus date (loses a copy edited in place).
+- **A2, large selections failed:** the journal's header line may be 64 MB, other lines stay 64 KB; a failed `Create` removes its own file (`JobJournal.cs`).
+- **A3, one bad file date stopped the job:** dates outside 1601 to 9999 become the nearest valid one (`WindowsFileSystem.SafeDate`).
+- **A4, folder dates never kept:** `SetMetadata` works on folders; a resume also finishes folders made before the stop, recognised by creation date (`ResumeRecovery.MadeByThisJob`, `TreeJob.cs`). Ruled out: a new journal record kind (format v1 is frozen).
+- **A5, rescued file without its lost-parts report after a cancel:** the report write can't be cancelled (`FileCopier.cs`).
+- **Tests:** seen failing first for A1, A3, A4, A5; the three A2 Core tests in `JobJournalPartTests.cs` were not. Security review done inline; threat model updated.
+- **Proof command:** `./build.ps1` (non-administrator window): 1277 tests, 0 failed (2026-12-23).
+- **Small, not fixed:** `ClipboardWatcherTests.Two_watchers_both_get_a_snapshot` is flaky; the CLI says "You can resume the saved job" after cancelling `verify` or a dry run; `SettingsStore.KeepAsBackup` does not catch access denied. Not audited: `NativeVolumeApi.cs`, `bench.ps1`, the rest of `soak.ps1`, `New-SigningCert.ps1`.
+- **Next step:** the user decides about pushing the branch and opening a PR.
+- **Touches:** `src/EveryApp.Core`, `src/Ferry.Engine`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
+
+### Before the audit (2026-12-06 to 2026-12-08)
 
 - **SOAK PASS (2026-12-06, second 4 h run, fixed `soak.ps1`, mixed set → NVMe, move to a second NVMe, seed 21908):** 7 cycles, 0 verify failures, 0 job failures, 0 leftover parts, 5 freezes, **2 kills during the cross-drive move, both resumed and checked** (this was the last untested soak case). Per-step growth: worst working set +0.15 %/h (move), handles +1.02 %/h (copy, 2.4 % rise over 144 min, under the 5 % floor); peaks copy 186 MB, move 182 MB, check 122 MB.
 

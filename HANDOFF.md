@@ -4,6 +4,21 @@ Newest at the top. Each entry: `## <what> — <date> (<agent>)`, ≤10 lines, en
 Keep under ~300 lines; move older entries to `docs/archive/HANDOFF-history-<from>-<to>.md` in the same commit.
 Live state belongs in `STATE.md`; plan-execution detail in the superpowers progress log; decisions in `docs/adr/`.
 
+## Audit bugs A1 to A5 fixed — 23 December 2026 (Claude)
+
+All five are fixed on `feat/m2-thin-slice` and committed (not pushed). Details, ruled-out designs and leftovers are in `STATE.md`.
+- `./build.ps1`: 1277 tests, 0 failed. Security review done inline: nothing to fix, one new accepted risk (folders recognised by creation date on resume).
+- Behaviour change: on resume, a same-size file holding any data that is not the source's now goes to the conflict rule.
+Touches: `src/EveryApp.Core`, `src/Ferry.Engine`, their tests, `docs/security/threat-model.md`, `STATE.md`, `HANDOFF.md`.
+
+## Code audit of the M2 slice — 23 December 2026 (Claude)
+
+Read-only audit of `feat/m2-thin-slice` at 6e55ee0. Findings A1 to A5 (fixed the same day, entry above):
+- Reproduced with throwaway programs: resume overwriting a user's own file (A1), large selections failing (A2), one bad file date stopping a job (A3), folder dates lost (A4).
+- By reading only: a cancel at the wrong moment leaves a rescued file without its lost report (A5).
+- `./build.ps1`: 1254 of 1255 passed; the one failure is a flaky clipboard test (3 of 3 reruns passed).
+Touches: `STATE.md`, `HANDOFF.md`.
+
 ## M2 prep: ADR 0001 accepted, HDD timings, soak with a cross-drive move — 6 December 2026 (Claude)
 
 The user accepted ADR 0001: left-drag takeover is an opt-in setting, off by default, built last in M2 with its own security review and stability test. Spec §12 updated. `.agents/log.jsonl` is no longer tracked; pulling this into another checkout deletes that checkout's working copy, so copy it first. Card branches 002–007 deleted.

@@ -40,6 +40,25 @@ public sealed class RescueReaderTests
     }
 
     [Fact]
+    public async Task Rescue_CancelledOnceTheFileHasItsName_StillWritesTheReport()
+    {
+        using var b = Backend.Create(Backend.InMemory);
+        using var pool = new BufferPool();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var src = b.PathOf("source.bin");
+        var dst = b.PathOf("copy.bin");
+        b.AddFile(src, FileCopierTests.Bytes(8192, seed: 29));
+        b.Faults.FailReadRange(src, 0, 4096, IoErrorKind.BadBlock);
+        var fs = new RecordingFileSystem(b.Fs) { BeforeSetMetadata = _ => cancel.Cancel() }; // dates are set right after the rename
+
+        var result = await new FileCopier(fs, pool).CopyAsync(src, dst,
+            Rescue with { KeepDatesAndAttributes = true }, new PauseGate(), new LatestProgress(), cancel.Token);
+
+        Assert.True(result.Success);
+        Assert.Contains("couldn't be read", System.Text.Encoding.UTF8.GetString(b.ReadAll(dst + ".ferry-lost.txt")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Rescue_AndReopenedWriter_ChecksSavedBytesWithoutReadingLostRangeAgain()
     {
         using var b = Backend.Create(Backend.InMemory);

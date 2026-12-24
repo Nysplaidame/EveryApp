@@ -30,7 +30,7 @@ internal sealed partial class TreeJob
     private readonly ResumeRecovery _recovery;
     private readonly TreeMover _mover;
     private readonly ChecksumWriter _checksums;
-    private readonly List<(FileEntry Source, string Target, bool LocalDrives)> _createdFolders = [];
+    private readonly List<(FileEntry Source, string Target, bool LocalDrives, bool Permissions)> _createdFolders = [];
     private readonly List<(FileEntry Entry, string Root)> _sourceFolders = [];
     private string? _destinationFinal;
     private bool _keepsStreams;
@@ -419,13 +419,23 @@ internal sealed partial class TreeJob
 
         if (existing is not null)
         {
+            if (_recovery.MadeByThisJob(existing))
+            {
+                _createdFolders.Add((item.Entry, target, _localDrives, Permissions: true));
+            }
+            else if (_recovery.IsResume && existing.CreationTimeUtc == item.Entry.CreationTimeUtc)
+            {
+                // It already has the source's dates (set when the job stopped), but the files still to come change them again.
+                _createdFolders.Add((item.Entry, target, _localDrives, Permissions: false));
+            }
+
             return true;
         }
 
         try
         {
             _fs.CreateDirectory(target);
-            _createdFolders.Add((item.Entry, target, _localDrives));
+            _createdFolders.Add((item.Entry, target, _localDrives, Permissions: true));
             return true;
         }
         catch (FileSystemException ex)
@@ -516,7 +526,8 @@ internal sealed partial class TreeJob
 
             // Resuming a copy that may have skipped forcing small files to disk: a power cut can leave this job's own file blank under its real
             // name, even with the journal's last records lost. Still the source's exact data: done (counted already if its done record survived).
-            // Damaged: replace it without a conflict question. Anything else is not this job's file and goes through the conflict rule below.
+            // Partly blank and otherwise the source's data: replace it without a conflict question. A file with any other data in it may be the
+            // user's own and goes through the conflict rule below.
             if (_recovery.IsResume && !_isMove && !_sameVolume)
             {
                 var recheck = await _recovery.RecheckAsync(item, _options.HashAlgorithm, _ct).ConfigureAwait(false);
@@ -910,12 +921,12 @@ internal sealed partial class TreeJob
         }
     }
 
-    /// <summary>Dates, attributes and permissions of folders this job created (after their files, which change folder dates), and moved-out source folders.</summary>
+    /// <summary>Dates, attributes and permissions of folders this job created, before a resume too (after their files, which change folder dates), and moved-out source folders.</summary>
     private void FinishFolders()
     {
         for (var i = _createdFolders.Count - 1; i >= 0; i--)
         {
-            var (source, target, localDrives) = _createdFolders[i];
+            var (source, target, localDrives, permissions) = _createdFolders[i];
             if (_options.KeepDatesAndAttributes)
             {
                 var attributes = (source.Attributes & FileCopier.CopiedAttributes & ~FileAttributes.ReadOnly) | FileAttributes.Directory;
@@ -929,7 +940,10 @@ internal sealed partial class TreeJob
                 }
             }
 
-            CopyPermissions(source.FullPath, target, localDrives);
+            if (permissions)
+            {
+                CopyPermissions(source.FullPath, target, localDrives);
+            }
         }
 
         // Deepest first. Only an empty folder that is still the one walked goes (checked and deleted through one handle); anything
