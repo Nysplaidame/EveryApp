@@ -42,6 +42,6 @@ jobs:
         run: ./build.ps1 -Configuration Release -SkipTests
 
       - name: Analyze
-        uses: github/codeql-action/analyze@9418214df1f2c4b8128c770156c409013b07d6b9 # v3
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v3
         with:
           category: /language:csharp
