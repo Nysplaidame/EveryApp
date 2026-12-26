@@ -399,6 +399,30 @@ public sealed class CliTests : IDisposable
     public void Cli_Safe_ReplacesInvisibleAndDirectionCharacters(string text) => Assert.Equal("a b", CliOutput.Safe(text));
 
     [Fact]
+    public void Cli_Cancelled_OffersResumeOnlyForAnUnfinishedSavedJob()
+    {
+        const string plain = "Cancelled.";
+        var unfinished = Guid.Parse(SaveJob("Copy", []));
+        Assert.Equal("Cancelled. You can resume the saved job.", CliApplication.CancelledMessage(unfinished, () => Jobs));
+
+        Assert.Equal(plain, CliApplication.CancelledMessage(null, () => Jobs)); // verify and jobs have no job
+        Assert.Equal(plain, CliApplication.CancelledMessage(Guid.NewGuid(), () => Jobs)); // a dry run, or cancelled before anything was saved
+        Assert.Equal(plain, CliApplication.CancelledMessage(unfinished, () => throw new UnauthorizedAccessException()));
+
+        var finished = Guid.NewGuid();
+        using (var journal = JobJournal.Create(Jobs, finished, "{}"))
+        {
+            journal.Append(new JournalRecord(JournalRecordKind.JobFinished, null, 0, DateTime.UtcNow, null, "copied 1"));
+        }
+
+        Assert.Equal(plain, CliApplication.CancelledMessage(finished, () => Jobs));
+
+        var corrupt = Guid.NewGuid();
+        File.WriteAllText(Path.Combine(Jobs, corrupt.ToString("N") + ".journal"), "not a journal");
+        Assert.Equal(plain, CliApplication.CancelledMessage(corrupt, () => Jobs));
+    }
+
+    [Fact]
     public async Task Cli_CtrlC_Exit3_NoPartFilesLeft()
     {
         var source = Path.Combine(_source, "large.bin");

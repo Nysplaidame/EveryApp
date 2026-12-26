@@ -160,6 +160,10 @@ public sealed class SettingsStore<T> where T : class, new()
         {
             // Could not keep a backup (for example the name is taken). Defaults still apply; the next Save replaces the file.
         }
+        catch (UnauthorizedAccessException)
+        {
+            // Not allowed to rename it. Defaults still apply and the file stays as it is; a Save that is refused too reports that itself.
+        }
     }
 
     private static void TryDelete(string path)

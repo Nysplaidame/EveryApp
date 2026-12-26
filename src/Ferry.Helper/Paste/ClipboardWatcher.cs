@@ -17,6 +17,9 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
 {
     private const int OpenAttempts = 5;
     private const int OpenRetryMs = 10;
+    private const nuint RetryTimerId = 1;
+    private const uint RetryEveryMs = 100;
+    private const int MaxRetries = 100; // about 15 s, then wait for the next clipboard change
     private const uint CfHdrop = 15; // PInvoke.CF_HDROP
     private const long MaxListBytes = HandoffCodec.MaxFrameBytes - 64 * 1024; // headroom for the rest of the job
 
@@ -32,6 +35,7 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
     private int _disposed;
     private nint _hwnd;
     private long _opens;
+    private int _retriesLeft; // watcher thread only
     private volatile ClipboardSnapshot? _snapshot;
 
     /// <summary>Starts the watcher thread. Throws if the window or the clipboard listener cannot be set up in time.</summary>
@@ -100,6 +104,7 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
                 if (!hwnd.IsNull && PInvoke.AddClipboardFormatListener(hwnd))
                 {
                     _hwnd = hwnd;
+                    _retriesLeft = MaxRetries;
                     TakeSnapshot(); // the clipboard may already hold files copied before the helper started
                     _started = true;
                     _ready.Set();
@@ -125,13 +130,21 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
     private static LRESULT WndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
     {
-        if (msg == PInvoke.WM_CLIPBOARDUPDATE)
+        if (msg == PInvoke.WM_CLIPBOARDUPDATE || (msg == PInvoke.WM_TIMER && wParam.Value == RetryTimerId))
         {
-            try { t_current?.TakeSnapshot(); }
+            try { t_current?.Refresh(changed: msg == PInvoke.WM_CLIPBOARDUPDATE); }
             catch (Exception) { /* never let an exception cross into native code */ }
             return default;
         }
         return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
+    }
+
+    /// <summary>Reads the clipboard after a change, or again after another program kept it busy.</summary>
+    private void Refresh(bool changed)
+    {
+        PInvoke.KillTimer((HWND)_hwnd, RetryTimerId);
+        if (changed) _retriesLeft = MaxRetries;
+        TakeSnapshot();
     }
 
     private void TakeSnapshot()
@@ -154,7 +167,10 @@ internal sealed unsafe class ClipboardWatcher : IDisposable
         }
         if (!opened)
         {
+            // Another program is using the clipboard. No further change message comes for this content, so look again
+            // shortly; until then the key passes through to Windows.
             _snapshot = new ClipboardSnapshot(seq, [], null);
+            if (_retriesLeft-- > 0) PInvoke.SetTimer((HWND)_hwnd, RetryTimerId, RetryEveryMs, null);
             return;
         }
 
