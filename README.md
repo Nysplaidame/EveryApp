@@ -47,7 +47,7 @@ Exit codes: 0 success, 1 problems, 2 blocked, 3 cancelled, 4 invalid arguments, 
 
 ## Try the Ctrl+V helper (preview)
 
-A small tray program that takes over Ctrl+V (and Shift+Insert) in File Explorer and pastes with a Ferry copy window instead of Windows' own copy box. It is an early preview: start with test files only. `docs/manual-tests/2026-12-08-ferry-ctrl-v-slice.md` is the hand test.
+A small tray program that takes over Ctrl+V (and Shift+Insert) in File Explorer and pastes with a Ferry copy window instead of Windows' own copy box. It is an early preview: start with test files only. `docs/manual-tests/2026-12-08-ferry-ctrl-v-slice.md` is the hand test. Releases after v0.1.1 include it, signed, next to `ferry.exe`; the copy window needs the .NET 10 Desktop Runtime.
 
 ```powershell
 scripts\Publish-Slice.ps1                  # builds Ferry.App and Ferry.Helper into artifacts\slice\

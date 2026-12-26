@@ -6,7 +6,7 @@
 .PARAMETER SkipTests
   Skip the test step.
 .PARAMETER Sign
-  Sign every EveryApp.*.dll, Ferry.*.dll and ferry.exe in artifacts/ and verify each signature is Valid.
+  Sign every EveryApp.*.dll, Ferry.*.dll, ferry.exe, Ferry.App.exe and Ferry.Helper.exe in artifacts/ and verify each signature is Valid.
   Certificate: EVERYAPP_SIGN_THUMBPRINT (local, cert in CurrentUser\My) or EVERYAPP_SIGN_PFX_BASE64 +
   EVERYAPP_SIGN_PFX_PASSWORD (CI). In CI the public certificate is also added to LocalMachine\Root for the
   duration of the signing step (ephemeral runner only) so the strict Valid check can pass; it is removed afterwards.
@@ -95,7 +95,7 @@ function Invoke-Signing {
 
         if ($thumbprint -notmatch '^[0-9A-Fa-f]{40}$') { throw 'The signing thumbprint is not a valid SHA-1 thumbprint.' }
 
-        # Binaries we ship: our own assemblies and the CLI. Test projects and the bench tool are never signed.
+        # Binaries we ship: our own assemblies, the CLI, the copy window and the tray helper. Test projects and the bench tool are never signed.
         $files = @(Get-ChildItem -Path $ArtifactsRoot -Recurse -File -ErrorAction SilentlyContinue |
                 Where-Object {
                     ($_.FullName -match ('[\\/]bin[\\/][^\\/]+[\\/]' + $Configuration.ToLowerInvariant() + '_') -or
@@ -103,9 +103,15 @@ function Invoke-Signing {
                     $_.FullName -notmatch '\.Tests[\\/]' -and
                     $_.FullName -notmatch '[\\/]Ferry\.Bench[\\/]' -and
                     $_.FullName -notmatch '[\\/]Ferry\.Handoff\.TestChild[\\/]' -and
-                    ($_.Name -like 'EveryApp.*.dll' -or $_.Name -like 'Ferry.*.dll' -or $_.Name -ieq 'ferry.dll' -or $_.Name -ieq 'ferry.exe')
+                    ($_.Name -like 'EveryApp.*.dll' -or $_.Name -like 'Ferry.*.dll' -or $_.Name -ieq 'ferry.dll' -or $_.Name -in 'ferry.exe', 'Ferry.App.exe', 'Ferry.Helper.exe')
                 })
         if ($files.Count -eq 0) { throw "No binaries to sign under $ArtifactsRoot. Build first." }
+
+        # A program added to the release folder but not to the list above must stop the release, not ship unsigned.
+        $signedPaths = @($files | ForEach-Object { $_.FullName })
+        $unlisted = @(Get-ChildItem -Path (Join-Path $ArtifactsRoot 'publish/ferry') -Recurse -File -Filter '*.exe' -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -notin $signedPaths })
+        if ($unlisted) { throw ('These programs would ship unsigned: ' + (($unlisted | ForEach-Object { $_.Name }) -join ', ')) }
 
         foreach ($file in $files) {
             Write-Host "==> sign $($file.Name)" -ForegroundColor Cyan
